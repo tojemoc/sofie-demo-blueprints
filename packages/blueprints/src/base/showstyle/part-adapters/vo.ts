@@ -12,6 +12,7 @@ import { createVmixMicRampDownTimelineObjects, getHostForceMuteChannels } from '
 import {
 	getClipPlayerInput,
 	getEditorialClipCasparLayer,
+	parseClipVolume,
 	parseLayeredVideosFromObjects,
 	resolveClipPlayback,
 } from '../helpers/clips.js'
@@ -21,6 +22,9 @@ import { createMediaFileExpectedPackage } from '../helpers/mediaPackages.js'
 import { finalizeHypercomposedPart, LookSlot } from '../helpers/pgmLook.js'
 import { createScriptPiece } from '../helpers/script.js'
 import { createVisionMixerObjects, usesVmixProgram } from '../helpers/visionMixer.js'
+
+/** SJV/ŠPORT SYN bed level — ILU-style quiet (RE 10% loudness → tapered Caspar amplitude). */
+const SJV_SPORT_BED_VOLUME = parseClipVolume(0.1)
 
 /** Generate a VO part — voice-over clip on the look clip layer with muted camera audio. */
 export function generateVOPart(
@@ -53,7 +57,9 @@ export function generateVOPart(
 				// Hold last frame if the clip is shorter than the part — never blank.
 				loop: false,
 				mixer: {
-					volume: playback.volume,
+					// SJV/ŠPORT: the clip is a quiet ILU-style bed under the live read —
+					// never louder than the bed level, quieter payload values still win.
+					volume: micStaysLive ? Math.min(playback.volume, SJV_SPORT_BED_VOLUME) : playback.volume,
 				},
 			},
 			priority: 1,

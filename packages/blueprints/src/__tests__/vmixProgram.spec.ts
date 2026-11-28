@@ -16,6 +16,7 @@ import {
 	getWipeSfxStartMs,
 	resetVmixBedGenerationForTests,
 } from '../base/showstyle/helpers/backgroundMusic.js'
+import { parseClipVolume } from '../base/showstyle/helpers/clips.js'
 import {
 	armIdleLookPreviewForNext,
 	createIdleLookPreviewPiece,
@@ -646,7 +647,8 @@ describe('vMix feed mode (look feed inputs)', () => {
 
 	it('SYN clip objects carry no volume ramp — wiped or not', () => {
 		let synClips = 0
-		for (const { pieces } of parts) {
+		const sjvSportVolumes: number[] = []
+		for (const { externalId, pieces } of parts) {
 			for (const piece of pieces) {
 				if (piece.sourceLayerId !== (SourceLayer.VO as string)) continue
 				for (const obj of objectsOf([piece])) {
@@ -655,6 +657,7 @@ describe('vMix feed mode (look feed inputs)', () => {
 					if (content?.type !== TSR.TimelineContentTypeCasparCg.MEDIA || content.file === 'EMPTY') continue
 					// Not muted to 0 at Take and no ramp keyframe — SYN audio stays at its editorial level.
 					expect(content.mixer?.volume).not.toBe(0)
+					if (/^part-(sjv|sport)/.test(externalId)) sjvSportVolumes.push(Number(content.mixer?.volume))
 					expect(
 						(obj.keyframes ?? []).filter(
 							(kf) => (kf.content as { mixer?: { volume?: number } }).mixer?.volume !== undefined
@@ -665,6 +668,9 @@ describe('vMix feed mode (look feed inputs)', () => {
 			}
 		}
 		expect(synClips).toBeGreaterThan(0)
+		// SJV/ŠPORT beds stay at ILU level (~0.02 Caspar) even if the payload forgot it.
+		expect(sjvSportVolumes.length).toBeGreaterThan(0)
+		expect(Math.max(...sjvSportVolumes)).toBeLessThanOrEqual(parseClipVolume(0.1))
 	})
 
 	it('no look bg_loop outside the weather part', () => {
