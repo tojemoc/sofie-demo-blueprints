@@ -12,6 +12,7 @@ import { createVmixMicRampDownTimelineObjects, getHostForceMuteChannels } from '
 import {
 	getClipPlayerInput,
 	getEditorialClipCasparLayer,
+	parseClipVolume,
 	parseLayeredVideosFromObjects,
 	resolveClipPlayback,
 } from '../helpers/clips.js'
@@ -22,6 +23,9 @@ import { finalizeHypercomposedPart, LookSlot } from '../helpers/pgmLook.js'
 import { createScriptPiece } from '../helpers/script.js'
 import { createVisionMixerObjects, usesVmixProgram } from '../helpers/visionMixer.js'
 
+/** SJV/ŠPORT SYN bed level — ILU-style quiet (RE 10% loudness → tapered Caspar amplitude). */
+const SJV_SPORT_BED_VOLUME = parseClipVolume(0.1)
+
 /** Generate a VO part — voice-over clip on the look clip layer with muted camera audio. */
 export function generateVOPart(
 	context: PartContext,
@@ -29,7 +33,9 @@ export function generateVOPart(
 	lookSlot: LookSlot = 'B',
 	previousLookSlot?: LookSlot,
 	previousPartHadWeather: boolean = false,
-	iluZaverOnAir: boolean = false
+	iluZaverOnAir: boolean = false,
+	/** SJV/ŠPORT: the SYN is a muted video bed under a live moderator read — never duck the mic. */
+	micStaysLive: boolean = false
 ): BlueprintResultPart {
 	const config = parseConfig(context).studio
 	const atemInput = getClipPlayerInput(config)
@@ -51,7 +57,9 @@ export function generateVOPart(
 				// Hold last frame if the clip is shorter than the part — never blank.
 				loop: false,
 				mixer: {
-					volume: playback.volume,
+					// SJV/ŠPORT: the clip is a quiet ILU-style bed under the live read —
+					// never louder than the bed level, quieter payload values still win.
+					volume: micStaysLive ? Math.min(playback.volume, SJV_SPORT_BED_VOLUME) : playback.volume,
 				},
 			},
 			priority: 1,
@@ -59,7 +67,8 @@ export function generateVOPart(
 	]
 
 	// Mic is an input under SYN — keep Host ForceMuted for the Take (Guest stays open).
-	const hostMutes = getHostForceMuteChannels(config)
+	// SJV/ŠPORT SYNs ride a muted ILU bed under a live read — the mic must stay up.
+	const hostMutes = micStaysLive ? [] : getHostForceMuteChannels(config)
 	if (hostMutes.length > 0) {
 		timelineObjects.push(getAudioObjectOnLayer(config, SisyfosLayers.ForceMute, hostMutes))
 	}
@@ -95,7 +104,7 @@ export function generateVOPart(
 	}
 
 	const pieces = [cameraPiece]
-	if (usesVmixProgram(config)) {
+	if (usesVmixProgram(config) && !micStaysLive) {
 		// vMix mic ramps down micRampDelayMs into the SYN — never an abrupt mute.
 		// WithinPart with no look-compose media → no postroll; the baseline
 		// volume-100 object restores the mic exactly at the part boundary.
@@ -120,7 +129,7 @@ export function generateVOPart(
 	const graphics = parseGraphicsFromObjects(config, part.objects, context)
 	if (graphics.pieces) pieces.push(...graphics.pieces)
 
-	const layeredVideos = parseLayeredVideosFromObjects(context, config, part.objects)
+	const layeredVideos = parseLayeredVideosFromObjects(context, config, part.objects, micStaysLive)
 	if (layeredVideos.length) pieces.push(...layeredVideos)
 
 	const expectedDuration = part.payload.duration > 0 ? part.payload.duration : playback.durationMs
