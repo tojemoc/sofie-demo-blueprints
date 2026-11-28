@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { SourceLayer } from '../base/showstyle/applyconfig/layers.js'
 import { PartType } from '../base/showstyle/definitions/index.js'
 import { createCountupRevealClaim } from '../base/showstyle/helpers/countupReveal.js'
+import { createLookSlotSequence } from '../base/showstyle/helpers/pgmLook.js'
 import { generateCameraPart } from '../base/showstyle/part-adapters/camera.js'
+import { generateParts } from '../base/showstyle/part-adapters/index.js'
 import { convertIngestData } from '../base/showstyle/sofie-editor-parsers/index.js'
 import { CasparCGLayers } from '../base/studio/layers.js'
 import { PartContext } from '../common/context.js'
@@ -87,5 +89,31 @@ describe('HEADLINES 1–3 timeline parity', () => {
 
 			expect(iluPiece?.enable?.duration).toBeUndefined()
 		}
+	})
+
+	it('delays headline SFX +400 ms on a segment first eligible headline, +300 ms on later ones', () => {
+		const sfxStarts = (segId: string) =>
+			generateParts(
+				segmentContext,
+				convertIngestData(mockIngestContext, smokeExportToIngestSegment(exportData, segId)),
+				undefined,
+				createLookSlotSequence()
+			).parts.flatMap((generated) =>
+				generated.pieces
+					.filter((p) => p.externalId === `${generated.part.externalId}_headline_sfx`)
+					.map((p) => (p.content.timelineObjects?.[0]?.enable as { start?: number } | undefined)?.start)
+			)
+
+		let headlineSegments = 0
+		for (const segId of [...new Set(exportData.parts.map((p) => p.segmentId))]) {
+			const starts = sfxStarts(segId)
+			if (!starts.length) continue
+			headlineSegments++
+			expect(starts, `segment ${segId}`).toEqual([400, ...starts.slice(1).map(() => 300)])
+		}
+		expect(headlineSegments).toBeGreaterThan(0)
+
+		// The flag is per segment generation — a fresh segment starts at 400 again.
+		expect(sfxStarts('seg-headlines')[0]).toBe(400)
 	})
 })

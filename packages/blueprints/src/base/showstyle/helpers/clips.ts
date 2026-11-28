@@ -16,7 +16,7 @@ import { SourceType, StudioConfig, VisionMixerDevice } from '../../studio/helper
 import { CasparCGLayers, SisyfosLayers } from '../../studio/layers.js'
 import { getOutputLayerForSourceLayer, SourceLayer } from '../applyconfig/layers.js'
 import { getAudioObjectOnLayer } from './audio.js'
-import { getWipeForceMuteChannels } from './backgroundMusic.js'
+import { getPlaybackForceMuteChannels, getWipeForceMuteChannels } from './backgroundMusic.js'
 import { createMediaFileExpectedPackage, isDemoMediaPath, toCasparPlayPath } from './mediaPackages.js'
 import { createVisionMixerObjects } from './visionMixer.js'
 
@@ -507,7 +507,9 @@ export function partHasOutroOverlay(objects: SomeObject[]): boolean {
 export function parseLayeredVideosFromObjects(
 	context: ICommonContext,
 	config: StudioConfig,
-	objects: SomeObject[]
+	objects: SomeObject[],
+	/** SJV/ŠPORT SYN: the mic rides the live read — wipe mutes keep Playback ducking but leave Host open. */
+	keepHostLive: boolean = false
 ): IBlueprintPiece[] {
 	const videos = objects.filter((o): o is VideoObject => o.objectType === ObjectType.Video)
 
@@ -578,7 +580,7 @@ export function parseLayeredVideosFromObjects(
 				]
 
 		if (playLayer === 'wipe') {
-			const wipeMutes = getWipeForceMuteChannels(config)
+			const wipeMutes = keepHostLive ? getPlaybackForceMuteChannels(config) : getWipeForceMuteChannels(config)
 			if (wipeMutes.length > 0) {
 				timelineObjects.push({
 					...getAudioObjectOnLayer(config, SisyfosLayers.ForceMute, wipeMutes),

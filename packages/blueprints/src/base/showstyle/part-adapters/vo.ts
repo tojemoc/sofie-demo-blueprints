@@ -123,7 +123,7 @@ export function generateVOPart(
 	const graphics = parseGraphicsFromObjects(config, part.objects, context)
 	if (graphics.pieces) pieces.push(...graphics.pieces)
 
-	const layeredVideos = parseLayeredVideosFromObjects(context, config, part.objects)
+	const layeredVideos = parseLayeredVideosFromObjects(context, config, part.objects, micStaysLive)
 	if (layeredVideos.length) pieces.push(...layeredVideos)
 
 	const expectedDuration = part.payload.duration > 0 ? part.payload.duration : playback.durationMs
