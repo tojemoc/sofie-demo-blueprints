@@ -313,7 +313,7 @@ msgid ""
 msgstr ""
 
 msgid ""
-"vMix AUDIO volume the kolíska bed ramps UP to right after each reset (first "
+"vMix AUDIO volume the kolíska bed jumps to right after each reset (first "
 "Take, wipe unmute, A/C swap), before fading back down to Bed volume."
 msgstr ""
 
@@ -377,7 +377,7 @@ msgstr ""
 
 msgid ""
 "vMix SetVolumeFade length for the ramp up to Bed hit volume when a bed "
-"(re)starts."
+"(re)starts. 0 = the bed starts at hit volume instantly."
 msgstr ""
 
 msgid "vMix Sources"
