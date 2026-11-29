@@ -9,6 +9,7 @@ These blueprints work with the [Rundown Editor](https://github.com/SuperFlyTV/so
 ### Essential
 
 - A [Sofie Core](https://github.com/Sofie-Automation/sofie-core) release 53 setup.
+- [Node.js](https://nodejs.org) 22 or later and Yarn 4.18.1 (fetched automatically by Corepack) — needed to build the blueprint bundles below.
 
 ### Recommended
 
@@ -62,6 +63,7 @@ These blueprints work with the [Rundown Editor](https://github.com/SuperFlyTV/so
    - In the Blueprint dropdown, select `studio360`.
    - Under the Show Styles heading, expand your showstyle and click Generic Properties.
    - In the Blueprint dropdown, select `spravy360s`.
+   - If you are upgrading an existing database, re-select the config preset on the studio and the show style after changing their blueprint (the previous preset no longer exists) before continuing to the migrations below.
 1. Run the blueprint migrations
    - Under the Tools heading, click "Upgrade Database".
    - Fill out any fields and run the migrations.
