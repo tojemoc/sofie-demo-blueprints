@@ -47,11 +47,11 @@ These blueprints work with the [Rundown Editor](https://github.com/SuperFlyTV/so
 1. Ensure that [`playout-gateway`](https://github.com/Sofie-Automation/sofie-core/tree/main/packages/playout-gateway) is running and attached to the studio.
    - Under the Studios heading, expand your studio and click Attached Devices.
    - Click the plus icon (`+`) and attach the Playout gateway.
-1. Head to the [releases](https://github.com/SuperFlyTV/sofie-demo-blueprints/releases) page and download the `demo-blueprints-r*.zip` file for the latest release.
-1. Extract the zip archive and upload each of blueprints via the Sofie UI:
+1. Build the blueprint bundles from this repository (no published release contains the `studio360`/`spravy360s` bundles yet) — follow [Installation (for developers)](#installation-for-developers) and come back here.
+1. Upload each blueprint from `packages/blueprints/dist/` via the Sofie UI:
    - Back on the Sofie settings page, click the plus icon (`+`) to the right of the Blueprints heading.
    - Select the new blueprint and then click "Upload Blueprints".
-   - Select `system-bundle.js` from the extracted zip archive.
+   - Select `system-bundle.js` from `packages/blueprints/dist/`.
    - Name this blueprint `system`.
    - Click the plus icon again to add another blueprint.
    - This time, upload `studio360-bundle.js`, naming it `studio360`.
@@ -97,12 +97,13 @@ In-depth documentation can be found here: https://superflytv.github.io/sofie-dem
 For developers, the installation steps are as follows:
 
 ```sh
-git clone https://github.com/SuperFlyTV/sofie-demo-blueprints.git
+git clone -b chore/rename-360 https://github.com/tojemoc/sofie-demo-blueprints.git
+cd sofie-demo-blueprints
 yarn
-yarn dist
+yarn build:blueprints
 ```
 
-The `dist/*-bundle.js` files can then be uploaded, assigned, and configured in the Sofie UI.
+The `packages/blueprints/dist/*-bundle.js` files can then be uploaded, assigned, and configured in the Sofie UI.
 
 ## Development
 
