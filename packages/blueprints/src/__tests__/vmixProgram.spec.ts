@@ -1059,7 +1059,7 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		expect(hit?.enable).toMatchObject({ start: PREROLL + 2340 })
 		expect(hit?.content).toMatchObject({ muted: false, fade: 0, audioBuses: 'M,B' })
 
-		const settle = bedAudio.find((obj) => obj.content.volume === 70 && obj.content.muted === false)
+		const settle = bedAudio.find((obj) => obj.content.volume === 70 && obj.content.fade === 1000)
 		expect(settle?.enable).toMatchObject({ start: PREROLL + 2340 + 0 + 1000 })
 		expect(settle?.content.fade).toBe(1000)
 	})

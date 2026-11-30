@@ -55,7 +55,7 @@ export function getSpravyClipPath(rundownExternalId: string, fileName: string): 
 	return getDemoClipPath(rundownExternalId, fileName)
 }
 
-const MEDIA_FILE_EXTENSION = /\.(mp4|mov|mxf|mkv|webm)$/i
+const MEDIA_FILE_EXTENSION = /\.(mp4|mov|mxf|mkv|webm|wav)$/i
 
 /** Any basename extension (e.g. `.avi`), not limited to Caspar PLAY-strippable types. */
 const ANY_FILENAME_EXTENSION = /\.[^./\\]+$/
