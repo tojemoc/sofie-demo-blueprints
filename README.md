@@ -9,7 +9,7 @@ These blueprints work with the [Rundown Editor](https://github.com/SuperFlyTV/so
 ### Essential
 
 - A [Sofie Core](https://github.com/Sofie-Automation/sofie-core) release 53 setup.
-- [Node.js](https://nodejs.org) 22 or later and Yarn 4.18.1 (fetched automatically by Corepack) — needed to build the blueprint bundles below.
+- [Node.js](https://nodejs.org) 22 or later and Yarn 4.18.1 — needed to build the blueprint bundles below. Corepack fetches the pinned Yarn automatically once enabled (`corepack enable`); on Node.js 25 or later, Corepack is no longer bundled — install it first with `npm install -g corepack`.
 
 ### Recommended
 
