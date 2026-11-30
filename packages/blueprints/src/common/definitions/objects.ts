@@ -92,6 +92,8 @@ export type GraphicObjectAttributes = {
 	role?: string
 	source?: string
 	sourceEnabled?: boolean | string
+	/** gfx/source only: pin the pill inside the DoubleBox ILU window instead of the screen edge. */
+	insideIlu?: boolean | string
 	iluFile?: string
 	/**
 	 * ILU prerendered/bypass:

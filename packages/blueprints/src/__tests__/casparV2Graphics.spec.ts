@@ -265,6 +265,23 @@ describe('casparV2Graphics', () => {
 		expect(caspar?.data).toEqual({ source: 'TASR' })
 	})
 
+	it('passes insideIlu through to gfx/source for the doublebox window pill', () => {
+		const piece = parseGraphicsFromObjects(hybridCasparConfig, [
+			{
+				id: 'src2',
+				objectType: ObjectType.Graphic,
+				clipName: 'gfx/source',
+				objectTime: 0,
+				duration: 3000,
+				isAdlib: false,
+				attributes: { source: 'RTVS', insideIlu: true },
+			},
+		]).pieces[0]
+
+		const caspar = piece?.content.timelineObjects?.[0]?.content as TSR.TimelineContentCCGTemplate
+		expect(caspar?.data).toEqual({ source: 'RTVS', insideIlu: true })
+	})
+
 	it('routes legacy gfx/fullscreen to PGM clip player like weather HTML', () => {
 		const piece = parseGraphicsFromObjects(hybridCasparConfig, [
 			{
