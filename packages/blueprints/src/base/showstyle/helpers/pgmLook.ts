@@ -47,7 +47,6 @@ import { DOUBLEBOX_LOOP_FILE } from './doubleboxLoop.js'
 import { createFullBgLoopPiece } from './fullBgLoop.js'
 import {
 	createLastHeadlineHoldMediaObject,
-	HEADLINE_HOLD_CLIP_FRAME_MS,
 	LAST_HEADLINE_HOLD_INTO_INTRO_MS,
 	LAST_HEADLINE_HOLD_PIECE_SUFFIX,
 	partHasIluZaverObject,
@@ -184,8 +183,9 @@ export const LEAVE_WEATHER_WIPE_AIR_CUT_LAG_MS = WIPE_FRAME_MS * 4
 
 /**
  * `wipe_pocasie` Take: CG ADD lands this long after Take — early enough that
- * CEF load + the template's own card cascade finish under the wipe cover, so
- * the board is complete at the air cut instead of appearing ~5 s late.
+ * the CEF load warms under the wipe cover. The template sits paused on its
+ * first frame (empty data ⇒ no content cards) until the real-data UPDATE at
+ * the sting's last frame starts the cascade on air.
  */
 export const POCASIE_L3D_PRELOAD_MS = 400
 
@@ -1404,6 +1404,9 @@ export function finalizeHypercomposedPart(
 		// bg_pocasie: its in-anim must start *at* the cut, synced with the GFX
 		// unroll — a Take-resume leaves it mid-animation at the reveal.
 		resumeClipIluAtTake: vmixProgram && !wipePocasie,
+		// vMix stingers fire VMIX_STINGER_PREVIEW_LEAD_MS after Take — the pocasie
+		// cascade UPDATE must count the lead so it lands on the sting's last frame.
+		stingLeadMs: vmixProgram ? VMIX_STINGER_PREVIEW_LEAD_MS : 0,
 	})
 
 	// Wiped ZAVER: LED `ilu-zaver` lands at leaveWeatherHideMs under cover — with the
@@ -2000,11 +2003,17 @@ function applyL3dTakeOffsets(
 	wipeDurationMs: number,
 	wipePocasie = false,
 	wipeLookCutMs: number = DEFAULT_WIPE_AIR_CUT_MS,
-	options?: { preloadIdleLookMedia?: boolean; wipeAirCutMs?: number; resumeClipIluAtTake?: boolean }
+	options?: {
+		preloadIdleLookMedia?: boolean
+		wipeAirCutMs?: number
+		resumeClipIluAtTake?: boolean
+		stingLeadMs?: number
+	}
 ): void {
 	const hasWipe = wipeDurationMs > 0
 	const preloadIdleLookMedia = Boolean(options?.preloadIdleLookMedia)
 	const resumeClipIluAtTake = Boolean(options?.resumeClipIluAtTake)
+	const stingLeadMs = options?.stingLeadMs ?? 0
 	const wipeAirCutMs =
 		typeof options?.wipeAirCutMs === 'number' && Number.isFinite(options.wipeAirCutMs)
 			? Math.max(0, Math.floor(options.wipeAirCutMs))
@@ -2047,20 +2056,28 @@ function applyL3dTakeOffsets(
 						if (addDelayMs > 0) l3dDurationPadMs = Math.max(l3dDurationPadMs, addDelayMs)
 						// Start at Take — the idle-preview-armed template dies with
 						// the preview piece; any gap would CG STOP it and force a
-						// cold re-ADD. At Take it just CG UPDATEs into a hidden
-						// replay; the _replay object below restarts it at the cut.
+						// cold re-ADD. The ADD keeps data {} (blanked below) so the
+						// warm load stays paused on the map frame; the last-frame
+						// copy below owns the on-air cascade.
 						objEnable.start = 0
 					}
-					// Second copy at the wipe's end forces a CG UPDATE on the template
-					// the idle-preview armed — pocasie.update() replays the cascade so
-					// the unroll runs on air instead of having finished under cover.
+					// Second copy lands on the sting's LAST frame — its CG UPDATE
+					// carries the real city data, and pocasie.update()→play() starts
+					// the card cascade exactly as the cover lifts. Nothing of the
+					// weather GFX may show earlier: the Take object below keeps {}
+					// so the warm load paints only the map frame.
 					if (wipeDurationMs > 0 && (content as { name?: string }).name === 'gfx/pocasie') {
 						const templateContent = content as TSR.TimelineContentCCGTemplate
 						// enable.start is piece-relative: a piece that kept a
-						// sub-preload start would push the replay past the cut.
+						// sub-preload start would push the trigger past the cut.
+						// Sting head (vMix lead) + duration − one frame = the last
+						// covered frame boundary.
 						const replayStartMs = Math.max(
 							0,
-							wipeDurationMs - Math.max(0, (piece.enable as { start?: number })?.start ?? 0)
+							stingLeadMs +
+								wipeDurationMs -
+								WIPE_FRAME_MS -
+								Math.max(0, (piece.enable as { start?: number })?.start ?? 0)
 						)
 						pocasieReplayObjects.push(
 							literal<TimelineBlueprintExt<TSR.TimelineContentCCGTemplate>>({
@@ -2070,16 +2087,12 @@ function applyL3dTakeOffsets(
 								priority: obj.priority,
 								content: {
 									...templateContent,
-									data: {
-										...(templateContent.data ?? {}),
-										_replay: wipeDurationMs,
-									},
 								},
 							})
 						)
 						// update() always calls play() — blank the Take object's payload
-						// so the air-cut UPDATE cannot cascade under the wipe cover (the
-						// armed {} diff stays silent); the _replay copy owns the unroll.
+						// so neither the warm-load ADD nor an early UPDATE can cascade
+						// under the wipe cover; the last-frame copy owns the unroll.
 						templateContent.data = {}
 					}
 					continue
@@ -2756,8 +2769,8 @@ export async function armIdleLookPreviewForNext(
 
 /**
  * Arm the on-air part's dormant `_headline_hold` piece when the actual next
- * part is the intro — write a `PAUSE` clone of the live headline ILU into it so
- * the clip freezes inside its hold instead of playing the baked slide-out.
+ * part is the intro — write a keep-playing clone of the live headline ILU
+ * into it so the clip plays out to its own last frame instead of sliding out.
  * Runs from `onSetAsNext`, so it follows the real rundown order across segment
  * boundaries and re-nexts: re-nexting to a non-intro part restores the empty
  * objects, letting the clip slide normally.
@@ -2799,19 +2812,12 @@ export async function armLastHeadlineHoldForNext(
 		})
 	const iluContent = iluEntry?.obj.content as { file?: string; mixer?: object } | undefined
 
-	// The frozen frame is always the static-hold clip frame — fixed, so a
-	// clamped hold start on a short part cannot pull the seek into the in-anim
-	// or zero it into a bare non-deterministic PAUSE.
-	const seekMs = HEADLINE_HOLD_CLIP_FRAME_MS
-
-	// The frozen frame must release during the intro, not ride it whole —
+	// The held frame must release during the intro, not ride it whole —
 	// a postroll sized to the intro's expectedDuration outlived the intro on
 	// air (early takes) and flashed the headline into the MOD cam shot.
 	const holdIntoIntroMs = LAST_HEADLINE_HOLD_INTO_INTRO_MS
 	const targetObjects =
-		nextIsIntro && iluContent?.file
-			? [createLastHeadlineHoldMediaObject(iluContent.file, iluContent.mixer, seekMs)]
-			: []
+		nextIsIntro && iluContent?.file ? [createLastHeadlineHoldMediaObject(iluContent.file, iluContent.mixer)] : []
 	const existingObjects = holdInstance.piece.content?.timelineObjects ?? []
 	if (
 		existingObjects.length === 0 &&

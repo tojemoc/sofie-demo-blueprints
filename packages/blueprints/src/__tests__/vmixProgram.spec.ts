@@ -414,21 +414,27 @@ describe('vMix studio beds + DoubleBox background (smoke rundown)', () => {
 			.filter((obj) => obj.layer === layer)
 			.map((obj) => obj.content as TSR.TimelineContentVMixAudio)
 
-	it('intro, outro and wiped Takes mute both vMix bed inputs', () => {
+	it('intro, outro and wiped Takes mute the vMix beds that must not play', () => {
 		const muting = parts.filter(({ pieces }) => pieces.some((piece) => piece.name.startsWith('BG music mute')))
 		expect(muting.length).toBeGreaterThan(0)
 		for (const { externalId, pieces } of muting) {
-			for (const layer of [VMixLayers.VMixBedAAudio, VMixLayers.VMixBedCAudio]) {
-				expect(
-					audioOn(pieces, layer).some((audio) => audio.muted === true),
-					`part ${externalId} ${layer}`
-				).toBe(true)
+			for (const piece of pieces.filter((p) => p.name.startsWith('BG music mute'))) {
+				const aMuted = audioOn([piece], VMixLayers.VMixBedAAudio).some((a) => a.muted === true)
+				const cMuted = audioOn([piece], VMixLayers.VMixBedCAudio).some((a) => a.muted === true)
+				// Wipe: the active bed stays audible at resting volume through the
+				// sting — only the inactive bed is hard-muted. Intro/Outro mute both.
+				const ok = piece.name === 'BG music mute (Wipe)' ? aMuted !== cMuted : aMuted && cMuted
+				expect(ok, `part ${externalId} ${piece.name}`).toBe(true)
 			}
 		}
 	})
 
 	it('Šport swaps the vMix bed from A to C', () => {
-		const sport = parts.find(({ pieces }) => pieces.some((piece) => piece.name === 'BG music C (Šport)'))
+		// Smoke carries a `bg-music` bg_music_c piece on the first Šport part —
+		// the declared switch (name `BG music C`; fallback name is `BG music C (Šport)`).
+		const sport = parts.find(({ pieces }) =>
+			pieces.some((piece) => piece.name === 'BG music C' || piece.name === 'BG music C (Šport)')
+		)
 		expect(sport).toBeDefined()
 		const objs = objectsOf(sport?.pieces ?? [])
 		expect(objs.find((obj) => obj.layer === VMixLayers.VMixBedC)?.content).toMatchObject({ playing: true })
@@ -1031,12 +1037,18 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		expect(getWipeSfxStartMs(vmixStudioConfig, 'wipes/wipe_pocasie.mov')).toBe(40)
 	})
 
-	it('keeps beds live until the wipe SFX starts, then restarts into the hit envelope', () => {
+	it('keeps the active bed at resting volume through the wipe, then restarts into the hit envelope', () => {
 		const piece = createWipeBackgroundMusicMutePiece(vmixStudioConfig, 'part', 2340, 'wipes/wipe.mov', 'A')
 		const bedAudio = audioOnLayer([piece], VMixLayers.VMixBedAAudio)
-		const muted = bedAudio.find((obj) => obj.content.muted === true)
-		// Mute begins at the SFX start (Take + 400ms for wipe.mov), not at Take.
-		expect(muted?.enable).toMatchObject({ start: PREROLL + 400, duration: 2340 - 400 })
+		// Active bed stays AUDIBLE at resting volume through the sting — a real
+		// mute left ~0.5s of dead air before the restart.
+		expect(bedAudio.some((obj) => obj.content.muted === true)).toBe(false)
+		const audible = bedAudio.find((obj) => obj.content.muted === false)
+		expect(audible?.enable).toMatchObject({ start: PREROLL + 400, duration: 2340 - 400 })
+
+		// Inactive bed C is hard-muted open-ended — it must never leak in.
+		const mutedC = audioOnLayer([piece], VMixLayers.VMixBedCAudio).find((obj) => obj.content.muted === true)
+		expect(mutedC?.enable).toMatchObject({ start: 0 })
 
 		const seek0 = objectsOf([piece]).find((obj) => obj.layer === VMixLayers.VMixBedA)
 		expect(seek0?.enable).toMatchObject({ start: PREROLL + 2340 })
@@ -1047,7 +1059,7 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		expect(hit?.enable).toMatchObject({ start: PREROLL + 2340 })
 		expect(hit?.content).toMatchObject({ muted: false, fade: 0, audioBuses: 'M,B' })
 
-		const settle = bedAudio.find((obj) => obj.content.volume === 70 && obj.content.muted === false)
+		const settle = bedAudio.find((obj) => obj.content.volume === 70 && obj.content.fade === 1000)
 		expect(settle?.enable).toMatchObject({ start: PREROLL + 2340 + 0 + 1000 })
 		expect(settle?.content.fade).toBe(1000)
 	})
@@ -1065,29 +1077,35 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 
 	it('restarts the active C bed after a wipe inside Šport', () => {
 		const piece = createWipeBackgroundMusicMutePiece(vmixStudioConfig, 'part', 2000, 'wipes/wipe_sport.mov', 'C')
-		// wipe_sport SFX starts on frame 1 — full-window mute like before.
+		// wipe_sport SFX starts on frame 1 — active C stays audible at resting
+		// volume for the full window, A is hard-muted for the whole part.
 		const mutedC = audioOnLayer([piece], VMixLayers.VMixBedCAudio).find((obj) => obj.content.muted === true)
-		expect(mutedC?.enable).toMatchObject({ start: PREROLL })
+		expect(mutedC).toBeUndefined()
+		const audibleC = audioOnLayer([piece], VMixLayers.VMixBedCAudio).find((obj) => obj.content.muted === false)
+		expect(audibleC?.enable).toMatchObject({ start: PREROLL, duration: 2000 })
+		const mutedA = audioOnLayer([piece], VMixLayers.VMixBedAAudio).find((obj) => obj.content.muted === true)
+		expect(mutedA?.enable).toMatchObject({ start: 0 })
 		// Only the active C bed un-mutes into the envelope; A stays muted.
 		const hitC = audioOnLayer([piece], VMixLayers.VMixBedCAudio).find((obj) => obj.content.volume === 100)
 		expect(hitC?.enable).toMatchObject({ start: PREROLL + 2000 })
 		expect(audioOnLayer([piece], VMixLayers.VMixBedAAudio).some((obj) => obj.content.volume === 100)).toBe(false)
 	})
 
-	it('shifts the generated wipe mute window by the vMix stinger preview lead', () => {
+	it('shifts the generated wipe duck window by the vMix stinger preview lead', () => {
 		// Through finalizeHypercomposedPart the stinger fires LEAD ms after Take —
-		// the mute must start at LEAD + file offset and end at stinger end.
+		// the resting-volume window must start at LEAD + file offset and end at
+		// stinger end.
 		const mutePiece = generateSmokeRundown()
 			.flatMap((p) => p.pieces)
 			.find((piece) => piece.name === 'BG music mute (Wipe)')
 		expect(mutePiece).toBeDefined()
-		const muted = objectsOf(mutePiece ? [mutePiece] : []).find(
+		const audible = objectsOf(mutePiece ? [mutePiece] : []).find(
 			(obj) =>
-				obj.layer === VMixLayers.VMixBedAAudio && (obj.content as TSR.TimelineContentVMixAudio).muted === true
+				obj.layer === VMixLayers.VMixBedAAudio && (obj.content as TSR.TimelineContentVMixAudio).muted === false
 		)
 		// wipe.mov: 40ms lead + 400ms file offset; window ends at stinger end
 		// (2500ms wipe + 40ms lead), not at wipe end.
-		expect(muted?.enable).toMatchObject({
+		expect(audible?.enable).toMatchObject({
 			start: PREROLL + VMIX_STINGER_PREVIEW_LEAD_MS + 400,
 			duration: 2500 + VMIX_STINGER_PREVIEW_LEAD_MS - (VMIX_STINGER_PREVIEW_LEAD_MS + 400),
 		})
@@ -1116,13 +1134,13 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		)
 	})
 
-	it('keeps bed A when a Šport-named segment emits no C piece (empty segment)', () => {
+	it('keeps bed C for Počasie even when the Šport segment emitted nothing (empty segment)', () => {
 		resetVmixBedGenerationForTests()
 		const exportData = loadSmokeRundownExport()
 		const ctx = vmixContext()
 		const seq = createLookSlotSequence()
-		// An empty Šport segment promotes C by name but generates no C piece —
-		// leaving C active would restart+unmute a never-started bed at ZÁVER.
+		// Počasie owns C by name — the restart+unmute there starts a bed that a
+		// missing/empty Šport never began; it must NOT fall back to bed A.
 		const emptySport = smokeExportToIngestSegment(exportData, 'seg-sport')
 		emptySport.rank = 8
 		emptySport.parts = []
@@ -1132,7 +1150,7 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		const pieces = generateParts(ctx, convertIngestData(mockIngestContext, weather), undefined, seq).parts.flatMap(
 			(p) => p.pieces
 		)
-		expect(bedLayersWithHitEnvelope(pieces)).toEqual(new Set([VMixLayers.VMixBedAAudio]))
+		expect(bedLayersWithHitEnvelope(pieces)).toEqual(new Set([VMixLayers.VMixBedCAudio]))
 	})
 
 	it('restores bed history from rundown privateData for a lone regenerated segment', () => {

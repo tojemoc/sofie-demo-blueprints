@@ -68,7 +68,7 @@ function hasGraphicPiece(part: EditorIngestPart): boolean {
 	)
 }
 
-function parseEditorPart(partPayload: EditorIngestPart): PartProps<AllProps> {
+export function parseEditorPart(partPayload: EditorIngestPart): PartProps<AllProps> {
 	const partType = partPayload.type ?? ''
 
 	if (partType.match(/doublebox|double-box/i)) {

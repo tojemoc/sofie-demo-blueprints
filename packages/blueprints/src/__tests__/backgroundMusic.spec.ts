@@ -3,17 +3,25 @@ import { describe, expect, it } from 'vitest'
 import { PieceLifespan, TSR } from '@sofie-automation/blueprints-integration'
 
 import {
+	bgMusicBedForFileName,
+	bgMusicDeclarationForObjects,
+	createBackgroundMusicBedPiece,
 	createBackgroundMusicStartPiece,
 	createSportBackgroundMusicPiece,
 	createWipeBackgroundMusicMutePiece,
 	duckAudioBedPieceDuringWipe,
+	getVmixActiveBedForGeneration,
 	isSportSegmentName,
 	isZaverSegmentName,
 	KOLISKA_BED_VOLUME,
 	KOLISKA_HIT_DURATION_MS,
 	KOLISKA_HIT_VOLUME,
+	resetVmixBedGenerationForTests,
+	setVmixActiveBedForGeneration,
 } from '../base/showstyle/helpers/backgroundMusic.js'
-import { CasparCGLayers } from '../base/studio/layers.js'
+import { StudioConfig, VisionMixerDevice } from '../base/studio/helpers/config.js'
+import { CasparCGLayers, VMixLayers } from '../base/studio/layers.js'
+import { SomeObject } from '../common/definitions/objects.js'
 import { hybridCasparConfig } from './helpers/smokeRundownIngest.js'
 
 const mockContext = {
@@ -119,5 +127,99 @@ describe('koliska bed envelope', () => {
 			expect((restoreKf?.content as { mixer?: { volume?: number } })?.mixer?.volume).toBe(KOLISKA_BED_VOLUME)
 			expect(keyframes.some((kf) => kf.enable?.start === KOLISKA_HIT_DURATION_MS)).toBe(false)
 		}
+	})
+})
+
+describe('bg-music piece declarations', () => {
+	const vmixStudioConfig: StudioConfig = {
+		...hybridCasparConfig,
+		visionMixer: { type: VisionMixerDevice.VMix, host: '127.0.0.1', port: 8088, deviceId: 'vmix0' },
+		casparcg: {
+			...hybridCasparConfig.casparcg,
+			hypercomposed: { ledChannel: 1, pgmChannel: 4, bgChannelA: 2, bgChannelB: 3 },
+		},
+		vmixSources: {},
+		vmixProgram: {
+			cameraInput: 1,
+			lookAInput: 2,
+			lookBInput: 3,
+			cleanGfxInput: 4,
+			bedAInput: 6,
+			bedCInput: 7,
+		},
+	}
+
+	it('maps bg-music file names to vMix beds', () => {
+		expect(bgMusicBedForFileName('loops/bg_music_a.wav')).toBe('A')
+		expect(bgMusicBedForFileName('loops/bg_music_c.wav')).toBe('C')
+		expect(bgMusicBedForFileName('loops/bg_music_c')).toBe('C')
+		expect(bgMusicBedForFileName('loops/other_song.wav')).toBeUndefined()
+	})
+
+	it('reads the declaration from a part bg-music object (last wins)', () => {
+		const objects = [
+			{ objectType: 'bg-music', attributes: { fileName: 'loops/bg_music_a.wav' } },
+			{ objectType: 'camera', attributes: {} },
+			{ objectType: 'bg-music', attributes: { fileName: 'loops/bg_music_c.wav' } },
+		] as unknown as SomeObject[]
+		expect(bgMusicDeclarationForObjects(objects)).toEqual({ fileName: 'loops/bg_music_c.wav', bed: 'C' })
+		expect(bgMusicDeclarationForObjects([])).toBeUndefined()
+	})
+
+	it('emits a vMix switch piece: declared bed restarts, other bed is muted', () => {
+		const piece = createBackgroundMusicBedPiece(
+			mockContext,
+			vmixStudioConfig,
+			'loops/bg_music_c.wav',
+			'BG music C',
+			'part-x_bg_music'
+		)
+		const layers = (piece?.content.timelineObjects ?? []).map((tl) => String(tl.layer))
+		expect(layers).toContain(VMixLayers.VMixBedC)
+		expect(layers).toContain(VMixLayers.VMixBedCAudio)
+		expect(layers).toContain(VMixLayers.VMixBedAAudio)
+		const muteA = piece?.content.timelineObjects.find(
+			(tl) => String(tl.layer) === (VMixLayers.VMixBedAAudio as string)
+		)
+		expect((muteA?.content as { muted?: boolean }).muted).toBe(true)
+		// A file that maps to no bed input cannot switch vMix inputs — no piece.
+		expect(
+			createBackgroundMusicBedPiece(mockContext, vmixStudioConfig, 'loops/other.wav', 'x', 'x_bg_music')
+		).toBeUndefined()
+	})
+
+	it('emits the bed file on the Caspar audio layers for Caspar-owned beds', () => {
+		const piece = createBackgroundMusicBedPiece(
+			mockContext,
+			hybridCasparConfig,
+			'loops/bg_music_a.wav',
+			'BG music A',
+			'part-y_bg_music'
+		)
+		const timelines = piece?.content.timelineObjects ?? []
+		expect(timelines.map((tl) => tl.layer)).toEqual([
+			CasparCGLayers.CasparCGAudioBed,
+			CasparCGLayers.CasparCGAudioBedPgm,
+		])
+		for (const tl of timelines) {
+			expect((tl.content as TSR.TimelineContentCCGMedia).file).toBe('loops/bg_music_a')
+		}
+		expect(piece?.expectedPackages).toHaveLength(1)
+	})
+
+	it('a declared bed overrides the C-block name rule for successors', () => {
+		resetVmixBedGenerationForTests()
+		// seg-sport declares C; seg-late declares A — its own parts start on the
+		// inherited C, but a later segment resolves A.
+		setVmixActiveBedForGeneration('rd-decl', 'seg-headlines', 'HEADLINES', 0)
+		setVmixActiveBedForGeneration('rd-decl', 'seg-sport', 'ŠPORT', 1, 'C')
+		setVmixActiveBedForGeneration('rd-decl', 'seg-late', 'ZÁVER + AVIZO', 2, 'A')
+		// ZÁVER is C-named but its own declaration is A — the record keeps A for
+		// successors while this segment's parts still resolve C until its own
+		// declaring part updates the bed mid-generation.
+		expect(getVmixActiveBedForGeneration('rd-decl')).toBe('C')
+		setVmixActiveBedForGeneration('rd-decl', 'seg-after', 'Extra story', 3)
+		expect(getVmixActiveBedForGeneration('rd-decl')).toBe('A')
+		resetVmixBedGenerationForTests()
 	})
 })

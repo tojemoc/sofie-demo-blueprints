@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { PieceLifespan, TSR } from '@sofie-automation/blueprints-integration'
 
 import { SourceLayer } from '../base/showstyle/applyconfig/layers.js'
-import { resolveWipeAirCutMs, WIPE_CUT_POINT_MS } from '../base/showstyle/helpers/clips.js'
+import { resolveWipeAirCutMs, WIPE_CUT_POINT_MS, WIPE_FRAME_MS } from '../base/showstyle/helpers/clips.js'
 import { createCountupRevealClaim } from '../base/showstyle/helpers/countupReveal.js'
 import { parseGraphicsFromObjects } from '../base/showstyle/helpers/graphics.js'
 import { LOOK_B_LAYERS, SAME_SLOT_WIPE_AIR_CUT_LEAD_MS } from '../base/showstyle/helpers/pgmLook.js'
@@ -657,13 +657,13 @@ describe('casparV2Graphics', () => {
 				(obj.content as TSR.TimelineContentCCGTemplate).type === TSR.TimelineContentTypeCasparCg.TEMPLATE
 		)
 		// wipe_pocasie: the template enters at Take so the idle-preview-armed
-		// warm CEF load stays live; a _replay UPDATE at the wipe's end replays the
-		// card cascade on air.
+		// warm CEF load stays live; a real-data UPDATE on the sting's last frame
+		// starts the card cascade on air.
 		expect(!Array.isArray(weatherL3d?.enable) && weatherL3d?.enable.start).toBe(0)
 		expect((weatherL3d?.content as TSR.TimelineContentCCGTemplate).useStopCommand).toBe(true)
 		// Take object stays silent — pocasie.update() always replays, so real data
-		// at the air cut would cascade under the cover and show half-grown cards
-		// at the wipe's clear before _replay resets them.
+		// before the last sting frame would cascade under the cover and show
+		// half-grown cards at the wipe's clear.
 		expect((weatherL3d?.content as TSR.TimelineContentCCGTemplate).data).toEqual({})
 		const weatherL3dReplay = timeline.find(
 			(obj) =>
@@ -671,10 +671,13 @@ describe('casparV2Graphics', () => {
 				obj.layer === CasparCGLayers.CasparCGGraphicsPgmLowerThirdB &&
 				(obj.content as TSR.TimelineContentCCGTemplate).type === TSR.TimelineContentTypeCasparCg.TEMPLATE
 		)
-		expect(weatherL3dReplay?.enable).toEqual({ start: POCASIE_WIPE_END_MS })
-		expect(
-			((weatherL3dReplay?.content as TSR.TimelineContentCCGTemplate).data as { _replay?: number })?._replay
-		).toBe(POCASIE_WIPE_END_MS)
+		// UPDATE lands on the sting's last covered frame (non-vMix path: no
+		// stinger preview lead, so last-frame boundary = duration − one frame).
+		expect(weatherL3dReplay?.enable).toEqual({ start: POCASIE_WIPE_END_MS - WIPE_FRAME_MS })
+		const replayData = (weatherL3dReplay?.content as TSR.TimelineContentCCGTemplate).data as
+			Record<string, unknown> | undefined
+		expect(replayData && Object.keys(replayData).length).toBeGreaterThan(0)
+		expect(replayData?._replay).toBeUndefined()
 		// No incoming-slot L3D EMPTY — it would CG STOP the armed warm template.
 		const l3dEmpty = emptyObjs.find((obj) => obj.layer === CasparCGLayers.CasparCGGraphicsPgmLowerThirdB)
 		expect(l3dEmpty).toBeUndefined()
@@ -714,7 +717,7 @@ describe('casparV2Graphics', () => {
 				obj.layer === LOOK_B_LAYERS.lowerThird &&
 				(obj.content as TSR.TimelineContentCCGTemplate).type === TSR.TimelineContentTypeCasparCg.TEMPLATE
 		)
-		expect(weatherL3dReplay?.enable).toEqual({ start: POCASIE_WIPE_END_MS })
+		expect(weatherL3dReplay?.enable).toEqual({ start: POCASIE_WIPE_END_MS - WIPE_FRAME_MS })
 
 		const clearPiece = result.pieces.find((piece) => piece.externalId?.endsWith('_l3d_clear'))
 		const l3dEmpty = (clearPiece?.content.timelineObjects ?? []).find(
