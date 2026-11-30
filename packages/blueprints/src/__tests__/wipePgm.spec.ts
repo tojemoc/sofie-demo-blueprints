@@ -4,6 +4,7 @@ import { IBlueprintPieceType, PieceLifespan, TSR } from '@sofie-automation/bluep
 
 import { SourceLayer } from '../base/showstyle/applyconfig/layers.js'
 import { PartProps, PartType, VOProps, VTProps } from '../base/showstyle/definitions/index.js'
+import { BG_MUSIC_A_FILE } from '../base/showstyle/helpers/backgroundMusic.js'
 import { normalizeLayeredVideoFileName, resolveWipeAirCutMs } from '../base/showstyle/helpers/clips.js'
 import { LOOK_B_LAYERS, LOOK_HARD_CUT_OVERLAP_MS } from '../base/showstyle/helpers/pgmLook.js'
 import { generateLayeredVideoPart } from '../base/showstyle/part-adapters/layeredVideo.js'
@@ -495,9 +496,10 @@ describe('wipe piece type → PGM route / overlay', () => {
 		const mutePreroll = configWithPlayback.casparcgLatency
 		expect(bgMute?.enable).toEqual({ start: 0, duration: mutePreroll + 2500 })
 		expect(bgMute?.prerollDuration).toBe(mutePreroll)
-		// EMPTY (not volume 0) — the EMPTY→bed media diff re-PLAYs the bed from
-		// the start when the mute window ends. `wipes/wipe` SFX starts ~400 ms in,
-		// so the bed stays live under the silent head and mutes only for the sting tail.
+		// Generic `wipes/wipe` does not reset a bed — the bed file mutes in place
+		// (volume 0, same-file diff keeps the loop position). SFX starts ~400 ms
+		// in, so the bed stays live under the silent head and mutes only for the
+		// sting tail.
 		const sfxOffsetMs = 400
 		expect(bgMute?.content.timelineObjects?.length ?? 0).toBeGreaterThan(0)
 		expect(
@@ -506,7 +508,8 @@ describe('wipe piece type → PGM route / overlay', () => {
 					!Array.isArray(obj.enable) &&
 					obj.enable.start === mutePreroll + sfxOffsetMs &&
 					obj.enable.duration === 2500 - sfxOffsetMs &&
-					(obj.content as TSR.TimelineContentCCGMedia).file === 'EMPTY'
+					(obj.content as TSR.TimelineContentCCGMedia).file === BG_MUSIC_A_FILE &&
+					(obj.content as TSR.TimelineContentCCGMedia).mixer?.volume === 0
 			)
 		).toBe(true)
 	})

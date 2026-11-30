@@ -1032,11 +1032,11 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 	})
 
 	it('keeps beds live until the wipe SFX starts, then restarts into the hit envelope', () => {
-		const piece = createWipeBackgroundMusicMutePiece(vmixStudioConfig, 'part', 2340, 'wipes/wipe.mov', 'A')
+		const piece = createWipeBackgroundMusicMutePiece(vmixStudioConfig, 'part', 2340, 'wipes/wipe_sjv.mov', 'A')
 		const bedAudio = audioOnLayer([piece], VMixLayers.VMixBedAAudio)
 		const muted = bedAudio.find((obj) => obj.content.muted === true)
-		// Mute begins at the SFX start (Take + 400ms for wipe.mov), not at Take.
-		expect(muted?.enable).toMatchObject({ start: PREROLL + 400, duration: 2340 - 400 })
+		// Mute begins at the SFX start (Take + 40ms for wipe_sjv.mov), not at Take.
+		expect(muted?.enable).toMatchObject({ start: PREROLL + 40, duration: 2340 - 40 })
 
 		const seek0 = objectsOf([piece]).find((obj) => obj.layer === VMixLayers.VMixBedA)
 		expect(seek0?.enable).toMatchObject({ start: PREROLL + 2340 })
@@ -1050,6 +1050,17 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		const settle = bedAudio.find((obj) => obj.content.volume === 70 && obj.content.muted === false)
 		expect(settle?.enable).toMatchObject({ start: PREROLL + 2340 + 0 + 1000 })
 		expect(settle?.content.fade).toBe(1000)
+	})
+
+	it('generic wipe mutes the bed during the SFX but never restarts it', () => {
+		const piece = createWipeBackgroundMusicMutePiece(vmixStudioConfig, 'part', 2340, 'wipes/wipe.mov', 'A')
+		const bedAudio = audioOnLayer([piece], VMixLayers.VMixBedAAudio)
+		// Muted for the SFX window only.
+		const muted = bedAudio.find((obj) => obj.content.muted === true)
+		expect(muted?.enable).toMatchObject({ start: PREROLL + 400, duration: 2340 - 400 })
+		// No seek-0 INPUT, no hit→fade-down envelope — the bed resumes mid-loop.
+		expect(objectsOf([piece]).some((obj) => obj.layer === VMixLayers.VMixBedA)).toBe(false)
+		expect(bedAudio.some((obj) => obj.content.muted === false)).toBe(false)
 	})
 
 	it('fires the bed-A seek-0 restart once — on the one-shot hit piece, never on the re-armed start piece', () => {
@@ -1107,10 +1118,10 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		// Šport generated before the lower-ranked story: first-seen ordering
 		// would wrongly resolve C for the story — rank order must give it A.
 		generate('seg-sport', 8)
-		expect(bedLayersWithHitEnvelope(generate('seg-tema-1', 2).flatMap((p) => p.pieces))).toEqual(
-			new Set([VMixLayers.VMixBedAAudio])
-		)
-		// Počasie sits after Šport editorially even though it generates later.
+		// Ordinary story wipes are the generic `wipe` — no reset, no envelope.
+		expect(bedLayersWithHitEnvelope(generate('seg-tema-1', 2).flatMap((p) => p.pieces))).toEqual(new Set())
+		// Počasie sits after Šport editorially even though it generates later —
+		// wipe_pocasie resets the (by then active) C bed.
 		expect(bedLayersWithHitEnvelope(generate('seg-weather', 9).flatMap((p) => p.pieces))).toEqual(
 			new Set([VMixLayers.VMixBedCAudio])
 		)
@@ -1122,7 +1133,8 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		const ctx = vmixContext()
 		const seq = createLookSlotSequence()
 		// An empty Šport segment promotes C by name but generates no C piece —
-		// leaving C active would restart+unmute a never-started bed at ZÁVER.
+		// leaving C active would restart+unmute a never-started bed. wipe_pocasie
+		// targets C, but with A active nothing restarts (mute-only under the SFX).
 		const emptySport = smokeExportToIngestSegment(exportData, 'seg-sport')
 		emptySport.rank = 8
 		emptySport.parts = []
@@ -1132,7 +1144,7 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		const pieces = generateParts(ctx, convertIngestData(mockIngestContext, weather), undefined, seq).parts.flatMap(
 			(p) => p.pieces
 		)
-		expect(bedLayersWithHitEnvelope(pieces)).toEqual(new Set([VMixLayers.VMixBedAAudio]))
+		expect(bedLayersWithHitEnvelope(pieces)).toEqual(new Set())
 	})
 
 	it('restores bed history from rundown privateData for a lone regenerated segment', () => {

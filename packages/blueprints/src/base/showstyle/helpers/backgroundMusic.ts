@@ -117,6 +117,28 @@ export function getWipeSfxStartMs(config: StudioConfig, wipeFile: string | undef
 			: WIPE_SFX_START_DEFAULTS.wipe
 }
 
+/**
+ * Which kolíska bed a themed sting resets at unmute — SJV resets A, the
+ * post-Šport stings reset C. The generic `wipe` resets nothing: the bed keeps
+ * its loop position under ordinary story transitions (mute-only during the SFX).
+ */
+const WIPE_BED_RESTART_TARGETS: Record<string, VmixBed> = {
+	wipe_sjv: 'A',
+	wipe_sport: 'C',
+	wipe_pocasie: 'C',
+}
+
+function wipeBedRestartTarget(wipeFile: string | undefined): VmixBed | null {
+	const basename = (wipeFile ?? '')
+		.replace(/^.*[/\\]/, '')
+		.replace(/\.[^.]*$/, '')
+		.toLowerCase()
+	const key = Object.keys(WIPE_BED_RESTART_TARGETS)
+		.sort((a, b) => b.length - a.length)
+		.find((candidate) => basename.includes(candidate))
+	return key ? WIPE_BED_RESTART_TARGETS[key] : null
+}
+
 /** INPUT `playing:true` object for a vMix kolíska bed input. `restart` is a per-part truthy key — RESTART_INPUT fires on value change, restarting the track at its opening. */
 function vmixBedPlayObject(
 	bed: VmixBed,
@@ -483,10 +505,13 @@ export function createBackgroundMusicHitPiece(config: StudioConfig): IBlueprintP
  * Priority 2 beats the C-bed (1) and the first-Take A-bed (0).
  *
  * Outro mute is OutOnRundownEnd so beds stay quiet after the jingle (no restart).
- * Intro mute is WithinPart so the first DoubleBox reveal can bring audio back.
- * Wipe mute EMPTYs the bed layers for the sting window: when it ends, the
- * media diff (EMPTY → bed file) re-PLAYs the bed from position 0 — the bed
- * restarts from the beginning on unmute, not resumes mid-loop.
+ * Intro mute is WithinPart and resets bed A from 0 when the overlay ends, so the
+ * kolíska hit lands with the first reveal.
+ * Wipe mute covers the sting window. Themed stings reset their bed on unmute
+ * (see {@link WIPE_BED_RESTART_TARGETS}): Caspar via the EMPTY → bed-file media
+ * diff re-PLAYing from position 0, vMix via the seek-0 `restart` INPUT + hit
+ * envelope. Wipes without a reset target mute the bed in place — it resumes
+ * mid-loop (Caspar: same-file volume-0, vMix: muted object expiring).
  */
 export function createBackgroundMusicMutePiece(
 	config: StudioConfig,
@@ -514,20 +539,24 @@ export function createBackgroundMusicMutePiece(
 		durationMs !== undefined && !persistAfterPart && muteWindowMs > 0
 			? { start: label === 'Wipe' ? prerollMs + sfxStartMs : 0, duration: muteWindowMs }
 			: undefined
-	const restoreAtMs = prerollMs + (durationMs ?? 0)
-	// Seek-0 restart + hit envelope only make sense when the bed actually muted —
-	// an SFX offset that swallows the wipe must not restart a bed that kept playing.
-	const restartBeds = label === 'Wipe' && muteWindowMs > 0
+	// Only themed stings and the Intro reset a bed — the generic `wipe` keeps the
+	// loop position (mute-only during the SFX). Restart only the ACTIVE bed:
+	// Restart/PLAY on a muted sibling input can resurrect its audio out-of-band.
+	const restartTarget: VmixBed | null =
+		label === 'Intro' ? 'A' : label === 'Wipe' ? wipeBedRestartTarget(wipeFile) : null
+	const restartBed = restartTarget !== null && restartTarget === activeBed && muteWindowMs > 0 ? restartTarget : null
+	// Wipe objects are offset by prerollMs (LOADBG preroll); Intro objects are Take-relative.
+	const restoreAtMs = (label === 'Wipe' ? prerollMs : 0) + (durationMs ?? 0)
 	// vMix beds restart via a seek-0 INPUT object at the unmute instant — the piece
 	// needs a tail covering the seek + the hit→fade-down envelope objects.
 	// Caspar restarts via the EMPTY→bed media diff, no tail needed.
 	const restartTailMs =
-		restartBeds && !casparOwnsMusicBeds(config) ? getVmixBedRampUpMs(config) + getVmixBedHitHoldMs(config) + 300 : 0
+		restartBed !== null && !casparOwnsMusicBeds(config)
+			? getVmixBedRampUpMs(config) + getVmixBedHitHoldMs(config) + 300
+			: 0
 	const pieceDurationMs =
 		durationMs !== undefined && !persistAfterPart
-			? label === 'Wipe'
-				? prerollMs + durationMs + restartTailMs
-				: durationMs
+			? (label === 'Wipe' ? prerollMs : 0) + durationMs + restartTailMs
 			: undefined
 	const vmixMuteEnable = timelineEnable
 	// Gate on the same predicate as the baseline mic volume-100 object
@@ -557,13 +586,24 @@ export function createBackgroundMusicMutePiece(
 						// nothing rather than an unbounded EMPTY that kills the bed for
 						// the whole part.
 						timelineEnable
-						? createDualChannelAudioBedTimelineObjects('EMPTY', {
-								priority: 2,
-								enable: timelineEnable,
-							})
+						? restartBed !== null
+							? // EMPTY during the SFX window → the EMPTY→bed media diff
+								// re-PLAYs the bed from position 0 on unmute (the reset).
+								createDualChannelAudioBedTimelineObjects('EMPTY', {
+									priority: 2,
+									enable: timelineEnable,
+								})
+							: // No reset for this wipe — mute the bed file in place so the
+								// loop position survives (same-file diff does not re-PLAY).
+								createDualChannelAudioBedTimelineObjects(
+									activeBed === 'C' ? BG_MUSIC_C_FILE : BG_MUSIC_A_FILE,
+									{ volume: 0, priority: 2, enable: timelineEnable }
+								)
 						: []
-					: createDualChannelAudioBedTimelineObjects(BG_MUSIC_A_FILE, {
-							volume: 0,
+					: createDualChannelAudioBedTimelineObjects(restartBed !== null ? 'EMPTY' : BG_MUSIC_A_FILE, {
+							// Intro resets A at the overlay end (EMPTY → re-PLAY from 0);
+							// Outro keeps the plain mute — beds stay dead after the jingle.
+							...(restartBed !== null ? {} : { volume: 0 }),
 							priority: 2,
 							...(timelineEnable ? { enable: timelineEnable } : {}),
 						})
@@ -594,7 +634,7 @@ export function createBackgroundMusicMutePiece(
 								// Only the ACTIVE bed restarts: Restart/PLAY on a muted input
 								// can re-route its audio out-of-band (vMix AudioAuto) while
 								// TSR's cached state still says muted — the bed resurrects.
-								...(restartBeds && bed === activeBed
+								...(restartBed === bed
 									? [
 											literal<TimelineBlueprintExt<TSR.TimelineContentVMixInput>>({
 												id: '',
@@ -611,11 +651,10 @@ export function createBackgroundMusicMutePiece(
 											}),
 										]
 									: []),
-								// Only the active bed un-mutes into the hit→fade-down envelope;
-								// the inactive bed's own muted object resumes underneath.
-								...(restartBeds && bed === activeBed
-									? vmixBedRestartEnvelope(config, bed, restoreAtMs, 2)
-									: []),
+								// Only the restarted bed un-mutes into the hit→fade-down
+								// envelope; every other bed's own muted object ends and its
+								// baseline resumes mid-loop (no seek, no hit).
+								...(restartBed === bed ? vmixBedRestartEnvelope(config, bed, restoreAtMs, 2) : []),
 							]),
 						...micRampObjects,
 					],

@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { PieceLifespan, TSR } from '@sofie-automation/blueprints-integration'
 
 import {
+	BG_MUSIC_A_FILE,
 	createBackgroundMusicStartPiece,
+	createIntroBackgroundMusicMutePiece,
 	createSportBackgroundMusicPiece,
 	createWipeBackgroundMusicMutePiece,
 	duckAudioBedPieceDuringWipe,
@@ -74,16 +76,16 @@ describe('koliska bed envelope', () => {
 		expect(KOLISKA_HIT_DURATION_MS).toBe(2000)
 	})
 
-	it('mutes LED+PGM beds for the wipe SFX window, then EMPTY→bed diff restarts it from 0', () => {
-		const piece = createWipeBackgroundMusicMutePiece(hybridCasparConfig, 'part-sport-1', 2500, 'wipes/wipe')
+	it('mutes LED+PGM beds for a themed wipe SFX window, then EMPTY→bed diff restarts it from 0', () => {
+		const piece = createWipeBackgroundMusicMutePiece(hybridCasparConfig, 'part-sjv-1', 2500, 'wipes/wipe_sjv')
 		expect(piece.name).toBe('BG music mute (Wipe)')
 		const preroll = hybridCasparConfig.casparcgLatency
 		// Piece duration includes preroll so Sofie does not truncate the Take-relative mute.
 		expect(piece.enable).toEqual({ start: 0, duration: preroll + 2500 })
 		expect(piece.lifespan).toBe(PieceLifespan.WithinPart)
 		expect(piece.prerollDuration).toBe(preroll)
-		// `wipe.mov` SFX starts ~400 ms in — the bed stays live under the silent head.
-		const sfxOffsetMs = 400
+		// `wipe_sjv.mov` SFX starts ~40 ms in — the bed stays live under the silent head.
+		const sfxOffsetMs = 40
 		const timelines = piece.content?.timelineObjects ?? []
 		expect(timelines.map((tl) => tl.layer)).toEqual([
 			CasparCGLayers.CasparCGAudioBed,
@@ -93,6 +95,33 @@ describe('koliska bed envelope', () => {
 			// Take-relative: object start offsets piece preroll so mute covers the sting tail.
 			expect(tl.enable).toEqual({ start: preroll + sfxOffsetMs, duration: 2500 - sfxOffsetMs })
 			// EMPTY (not volume 0) — the media diff back to the bed file re-PLAYs it from 0.
+			expect((tl.content as TSR.TimelineContentCCGMedia).file).toBe('EMPTY')
+			expect(tl.priority).toBe(2)
+		}
+	})
+
+	it('generic wipe mutes the bed file in place — no EMPTY, no seek-0 restart', () => {
+		const piece = createWipeBackgroundMusicMutePiece(hybridCasparConfig, 'part-tema-1', 2500, 'wipes/wipe')
+		const preroll = hybridCasparConfig.casparcgLatency
+		expect(piece.enable).toEqual({ start: 0, duration: preroll + 2500 })
+		const timelines = piece.content?.timelineObjects ?? []
+		expect(timelines).toHaveLength(2)
+		for (const tl of timelines) {
+			expect(tl.enable).toEqual({ start: preroll + 400, duration: 2500 - 400 })
+			// Same bed file at volume 0 — same-file diff keeps the loop position.
+			const content = tl.content as TSR.TimelineContentCCGMedia
+			expect(content.file).toBe(BG_MUSIC_A_FILE)
+			expect(content.mixer?.volume).toBe(0)
+		}
+	})
+
+	it('resets bed A coming out of the Intro overlay (EMPTY → re-PLAY from 0)', () => {
+		const piece = createIntroBackgroundMusicMutePiece(hybridCasparConfig, 'intro', 3000)
+		expect(piece.enable).toEqual({ start: 0, duration: 3000 })
+		const timelines = piece.content?.timelineObjects ?? []
+		expect(timelines).toHaveLength(2)
+		for (const tl of timelines) {
+			expect(tl.enable).toEqual({ start: 0, duration: 3000 })
 			expect((tl.content as TSR.TimelineContentCCGMedia).file).toBe('EMPTY')
 			expect(tl.priority).toBe(2)
 		}
