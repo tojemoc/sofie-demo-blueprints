@@ -367,17 +367,21 @@ export function setVmixActiveBedForGeneration(
 
 	const ordered = [...state.segments.values()].sort((a, b) => a.rank - b.rank || a.order - b.order)
 	// Explicit switch model: `bg-music` pieces declare the bed at their part
-	// (`bg_music_c` → C onward). The C-named block — Šport / Počasie /
-	// Záver+Avízo — is the fallback for rundowns carrying no declarations:
-	// C ONWARDS by name-position alone, never generation order, so stories
-	// added or moved inside the C block cannot resolve A and a lone
-	// regenerated segment cannot bake an A restart into its wipes.
+	// (`bg_music_c` → C onward). Once any earlier segment declared a bed,
+	// explicit switches own the rest of the rundown — the C-named block
+	// (Šport / Počasie / Záver+Avízo) is only the fallback for rundowns
+	// carrying no declarations yet: C ONWARDS by name-position alone, never
+	// generation order, so stories added or moved inside the C block cannot
+	// resolve A and a lone regenerated segment cannot bake an A restart into
+	// its wipes.
+	const earlier = ordered.slice(0, ordered.indexOf(record))
+	const earlierDeclared = earlier.some((seg) => seg.declaresBed)
 	let bed: VmixBed = 'A'
-	for (const seg of ordered.slice(0, ordered.indexOf(record))) {
+	for (const seg of earlier) {
 		if (seg.declaresBed) bed = seg.declaresBed
-		else if (isCBlockSegmentName(seg.name)) bed = 'C'
+		else if (!earlierDeclared && isCBlockSegmentName(seg.name)) bed = 'C'
 	}
-	if (isCBlockSegmentName(record.name)) bed = 'C'
+	if (!earlierDeclared && isCBlockSegmentName(record.name)) bed = 'C'
 	state.currentBed = bed
 }
 

@@ -7,12 +7,15 @@ import {
 	PlaylistTimingType,
 } from '@sofie-automation/blueprints-integration'
 
+import { EditorIngestPart } from '../../../code-copy/rundown-editor/index.js'
 import { SpreadsheetIngestRundown } from '../../../code-copy/spreadsheet-gateway/index.js'
 import { literal } from '../../../common/util.js'
+import { PartType } from '../definitions/index.js'
 import { beginVmixBedGeneration, declaredVmixBedForIngestSegment } from '../helpers/backgroundMusic.js'
 import { beginCountupRevealGeneration } from '../helpers/countupReveal.js'
 import { RundownMetadata } from '../helpers/metadata.js'
 import { beginLookSlotGeneration } from '../helpers/pgmLook.js'
+import { parseEditorPart } from '../sofie-editor-parsers/index.js'
 import { getBaseline } from './baseline.js'
 import { getGlobalActions } from './globalActions.js'
 import { getGlobalAdlibs } from './globalAdlibs.js'
@@ -28,7 +31,15 @@ export function getRundown(
 		externalId: segment.externalId,
 		rank: segment.rank,
 		name: segment.name,
-		declaresBed: declaredVmixBedForIngestSegment(segment),
+		declaresBed: declaredVmixBedForIngestSegment({
+			// Invalid parts cannot declare a bed — same classification the
+			// converted part gets in generateParts. Payloads without a pieces
+			// array are non-editor ingest; they carry no declarations anyway.
+			parts: segment.parts?.filter((part) => {
+				const payload = part.payload as EditorIngestPart | undefined
+				return !Array.isArray(payload?.pieces) || parseEditorPart(payload).type !== PartType.Invalid
+			}),
+		}),
 	}))
 	beginCountupRevealGeneration(ingestRundown.externalId)
 	beginLookSlotGeneration(ingestRundown.externalId)
