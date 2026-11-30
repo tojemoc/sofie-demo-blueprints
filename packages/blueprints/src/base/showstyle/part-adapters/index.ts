@@ -156,7 +156,7 @@ export function generateParts(
 	let segmentDeclaredBed: VmixBed | undefined
 	for (const rawPart of intermediateSegment.parts) {
 		const partPayload = rawPart.payload as { float?: boolean; skip?: boolean } | undefined
-		if (partPayload?.float || partPayload?.skip) continue
+		if (partPayload?.float || partPayload?.skip || rawPart.type === PartType.Invalid) continue
 		segmentDeclaredBed = bgMusicDeclarationForObjects(rawPart.objects ?? [])?.bed ?? segmentDeclaredBed
 	}
 	setVmixActiveBedForGeneration(
@@ -215,7 +215,7 @@ export function generateParts(
 		const floatedOrSkipped = Boolean(ingestPayload.float || ingestPayload.skip)
 		// A `bg-music` piece switches the bed at its part — before pieces generate
 		// so this part's wipe mutes already target the declared bed.
-		if (!floatedOrSkipped) {
+		if (!floatedOrSkipped && rawPart.type !== PartType.Invalid) {
 			const declared = bgMusicDeclarationForObjects(rawPart.objects ?? [])
 			if (declared?.bed) {
 				setVmixBedForPartGeneration(context.rundownId, declared.bed)
@@ -687,7 +687,7 @@ export function generateParts(
 	for (let i = 0; i < parts.length; i++) {
 		const rawPart = intermediateSegment.parts[i]
 		const rawPayload = rawPart?.payload as { float?: boolean; skip?: boolean; externalId?: string } | undefined
-		if (rawPayload?.float || rawPayload?.skip) continue
+		if (rawPayload?.float || rawPayload?.skip || parts[i].part.invalid) continue
 		const declared = bgMusicDeclarationForObjects(rawPart?.objects ?? [])
 		if (!declared) continue
 		const bedPiece = createBackgroundMusicBedPiece(

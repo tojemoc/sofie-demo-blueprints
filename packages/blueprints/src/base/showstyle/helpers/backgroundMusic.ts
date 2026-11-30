@@ -92,15 +92,21 @@ export function declaredVmixBedForIngestSegment(segment: {
 		const payload = part.payload as
 			{ float?: boolean; skip?: boolean; pieces?: ReadonlyArray<Record<string, unknown>> } | undefined
 		if (payload?.float || payload?.skip) continue
-		for (const piece of payload?.pieces ?? []) {
-			const rawType = piece.objectType ?? piece.pieceType
+		// Last usable declaration in the part wins — same rule as
+		// bgMusicDeclarationForObjects on converted objects (an unmapped last
+		// file shadows the part's earlier pieces).
+		for (let i = (payload?.pieces?.length ?? 0) - 1; i >= 0; i--) {
+			const piece = payload?.pieces?.[i]
+			const rawType = piece?.objectType ?? piece?.pieceType
 			const type = typeof rawType === 'string' ? rawType.trim().toLowerCase() : ''
 			if (type !== BG_MUSIC_PIECE_OBJECT_TYPE) continue
-			const attrs = piece.attributes as { fileName?: unknown } | undefined
+			const attrs = piece?.attributes as { fileName?: unknown } | undefined
 			const fileName =
 				(typeof attrs?.fileName === 'string' && attrs.fileName) ||
-				(typeof piece.clipName === 'string' ? piece.clipName : undefined)
+				(typeof piece?.clipName === 'string' ? piece.clipName : undefined)
+			if (!fileName) continue
 			bed = bgMusicBedForFileName(fileName) ?? bed
+			break
 		}
 	}
 	return bed
@@ -284,16 +290,20 @@ export function beginVmixBedGeneration(
 
 function seedVmixBedSegments(
 	state: VmixBedGenerationState,
-	segments: ReadonlyArray<{ externalId: string; rank: number; name: string; declaresBed?: VmixBed }>
+	segments: ReadonlyArray<{ externalId: string; rank: number; name: string; declaresBed?: VmixBed }>,
+	keepExistingDeclarations = false
 ): void {
 	for (const seg of [...segments].sort((a, b) => a.rank - b.rank)) {
 		const existing = state.segments.get(seg.externalId)
 		if (existing) {
-			// The persisted snapshot is authoritative for rank and declared bed —
-			// a reordered story must not resolve against stale warm-state. order/name
-			// are generation bookkeeping, not editorial position: keep them.
+			// The persisted snapshot is authoritative for rank — a reordered
+			// story must not resolve against stale warm-state. order/name are
+			// generation bookkeeping, not editorial position: keep them. On
+			// snapshot restore keep declarations live generation recorded — the
+			// snapshot only catches up at the next getRundown, so an edited
+			// segment's newer declaration would otherwise be clobbered.
 			existing.rank = seg.rank
-			existing.declaresBed = seg.declaresBed
+			if (!keepExistingDeclarations) existing.declaresBed = seg.declaresBed
 		} else {
 			state.segments.set(seg.externalId, {
 				rank: seg.rank,
@@ -322,7 +332,7 @@ export function restoreVmixBedHistoryForGeneration(
 		state = { segments: new Map(), currentBed: 'A', nextOrder: 0 }
 		vmixBedGenerationByRundownId.set(rundownId, state)
 	}
-	seedVmixBedSegments(state, segments)
+	seedVmixBedSegments(state, segments, true)
 }
 
 /**
@@ -800,7 +810,9 @@ export function createBackgroundMusicBedPiece(
 				: [
 						...(hasVmixBeds(config) && bed
 							? [
-									vmixBedPlayObject(bed, { start: 0 }, 1),
+									// restart key is per-piece: RESTART_INPUT fires on value
+									// change, so a second identical bed piece still rewinds.
+									vmixBedPlayObject(bed, { start: 0 }, 1, pieceExternalId),
 									...vmixBedRestartEnvelope(config, bed, 0, 1),
 									vmixBedAudioObject(otherBed, { start: 0 }, 1, { muted: true }),
 								]
