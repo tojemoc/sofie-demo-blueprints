@@ -63,15 +63,28 @@ const hybridCasparConfig: StudioConfig = {
 describe('demo media paths', () => {
 	it('builds flat clips/ paths (rundown id ignored)', () => {
 		expect(getSpravyClipPath('my-rundown', 'foo.mp4')).toBe('clips/foo.mp4')
-		expect(getSpravyClipPath('my-rundown', 'nested/foo.mp4')).toBe('clips/foo.mp4')
+		expect(getSpravyClipPath('my-rundown', 'nested/foo.mp4')).toBe('clips/nested/foo.mp4')
 	})
 
-	it('recognises flat demo media paths', () => {
+	it('preserves one subdir level for daily clips folders', () => {
+		expect(getSpravyClipPath('my-rundown', 'clips/25-11-30/foo.mp4')).toBe('clips/25-11-30/foo.mp4')
+		expect(getSpravyClipPath('my-rundown', '25-11-30/foo.mp4')).toBe('clips/25-11-30/foo.mp4')
+		// Leading clips/ is stripped once, never doubled.
+		expect(getSpravyClipPath('my-rundown', 'clips/foo.mp4')).toBe('clips/foo.mp4')
+		// Deeper junk still flattens to basename (legacy spravy/… paths land on clips/<file>).
+		expect(getSpravyClipPath('my-rundown', 'a/b/c.mp4')).toBe('clips/c.mp4')
+		expect(getSpravyClipPath('my-rundown', 'spravy/rd1/clips/foo.mp4')).toBe('clips/foo.mp4')
+	})
+
+	it('recognises flat demo media paths plus one clips/ subdir level', () => {
 		expect(isDemoMediaPath('clips/foo.mp4')).toBe(true)
+		expect(isDemoMediaPath('clips/25-11-30/foo.mp4')).toBe(true)
 		expect(isDemoMediaPath('loops/bg_loop.mov')).toBe(true)
 		expect(isDemoMediaPath('wipes/360_wipe.mov')).toBe(true)
 		expect(isDemoMediaPath('assets/foo.mp4')).toBe(true)
-		expect(isDemoMediaPath('clips/foo/extra.mp4')).toBe(false)
+		// loops/wipes/assets stay flat; clips allows one dated subdir only.
+		expect(isDemoMediaPath('clips/foo/extra/deep.mp4')).toBe(false)
+		expect(isDemoMediaPath('loops/sub/bg_loop.mov')).toBe(false)
 		expect(isDemoMediaPath('nested/too/deep.mp4')).toBe(false)
 		expect(isSpravyClipPath('clips/foo.mp4')).toBe(true)
 		expect(isSpravyClipPath('spravy/rundown-1/clips/foo.mp4')).toBe(true) // legacy

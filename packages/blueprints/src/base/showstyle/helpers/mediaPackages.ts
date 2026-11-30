@@ -20,8 +20,9 @@ export const CASPARCG_PACKAGE_CONTAINER_ID = 'casparcg0'
 export const HTTP_PROXY_PACKAGE_CONTAINER_ID = 'httpProxy0'
 
 /**
- * Demo media path convention on CasparCG / ingest root (two levels only):
+ * Demo media path convention on CasparCG / ingest root:
  *   clips/<file>.mp4
+ *   clips/<yy-mm-dd>/<file>.mp4  (daily clips folder, one subdir level max)
  *   loops/<file>
  *   wipes/<file>
  *   assets/<file>
@@ -30,7 +31,7 @@ export const HTTP_PROXY_PACKAGE_CONTAINER_ID = 'httpProxy0'
  * can *verify* files under the ingest / Caspar folders. Those LOCAL_FOLDER accessors
  * are read-only — PM must not copy or delete operator-placed NAS media.
  */
-export const DEMO_MEDIA_PATH_PATTERN = /^(clips|loops|wipes|assets)\/[^/]+$/
+export const DEMO_MEDIA_PATH_PATTERN = /^(loops|wipes|assets)\/[^/]+$|^clips\/[^/]+(\/[^/]+)?$/
 
 /** @deprecated Use DEMO_MEDIA_PATH_PATTERN — kept for older ingest payloads. */
 export const SPRAVY_CLIPS_PATH_PATTERN = /^spravy\/[^/]+\/clips\/.+/
@@ -44,10 +45,17 @@ export function isSpravyClipPath(filePath: string): boolean {
 	return isDemoMediaPath(filePath) || SPRAVY_CLIPS_PATH_PATTERN.test(filePath)
 }
 
-/** Build a flat `clips/<basename>` path (rundown id is unused — shared media tree). */
+/**
+ * Build a `clips/<file>` path (rundown id is unused — shared media tree).
+ * One subdir level is preserved for daily folders (`clips/<yy-mm-dd>/<file>`,
+ * or `<yy-mm-dd>/<file>`); a leading `clips/` is stripped once so it is never
+ * doubled. Anything deeper falls back to the basename.
+ */
 export function getDemoClipPath(_rundownExternalId: string | undefined, fileName: string): string {
-	const basename = fileName.replace(/^.*[/\\]/, '')
-	return `clips/${basename}`
+	const withoutClips = fileName.trim().replace(/\\/g, '/').replace(/^clips\//i, '')
+	const segments = withoutClips.split('/')
+	const tail = segments.length <= 2 ? withoutClips : segments[segments.length - 1]
+	return `clips/${tail}`
 }
 
 /** @deprecated Prefer getDemoClipPath. */
