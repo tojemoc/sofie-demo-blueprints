@@ -432,11 +432,12 @@ function getHeadlineIluMediaObject(
 /**
  * Normal headline TAKEs slide the clip out left via its PUSH outTransition
  * (see {@link HEADLINE_ILU_SLIDE_OUT_MS}). The headline before the intro must
- * instead stay on screen — PAUSE it inside its hold so the frame freezes,
- * no slide and no cut. `playing:false` + `seek` makes casparcg-state pause
- * the same media at the deterministic hold frame; when the piece's postroll
- * ends (extended to the intro's expectedDuration at arm time) the layer
- * removal hard-clears it — no slide.
+ * instead stay on screen — keep the clip PLAYING past its end so Caspar holds
+ * the clip's natural last frame, no forced freeze-frame, no slide, no cut.
+ * The armed clone is `playing:true` + `noStarttime` (`playTime` null is
+ * skipped in the media diff), so swapping it in emits zero commands and the
+ * live clip just runs to EOF; it carries no `transitions`, so the postroll-end
+ * layer removal hard-clears instead of PUSHing the held frame off.
  *
  * Which headline is "last" is only knowable at runtime (segment-scoped
  * generation cannot see the next segment's intro), so every headline part ships
@@ -446,8 +447,8 @@ function getHeadlineIluMediaObject(
  */
 export const LAST_HEADLINE_HOLD_INTO_INTRO_MS = 1000
 
-// Clip-time of the static-hold frame the armed PAUSE seeks to — fixed so a
-// clamped hold start (short part) cannot pull the seek into the in-anim.
+// Part-time when the hold piece enables — after the clip's in-anim, so the
+// no-op clone is in place well before the intro Take would clear the layer.
 export const HEADLINE_HOLD_CLIP_FRAME_MS = 3500
 
 export const LAST_HEADLINE_HOLD_PIECE_SUFFIX = '_headline_hold'
@@ -469,13 +470,13 @@ export function createLastHeadlineHoldPiece(partExternalId: string, freezeAtMs: 
 }
 
 /**
- * The PAUSE object `onSetAsNext` writes into the dormant hold piece — same file
- * and mixer as the live headline ILU so the producer swap is a bare `PAUSE`.
+ * The keep-playing object `onSetAsNext` writes into the dormant hold piece —
+ * same file and mixer as the live headline ILU, `noStarttime` so the swap
+ * emits zero commands and the clip just plays out to its last frame.
  */
 export function createLastHeadlineHoldMediaObject(
 	casparFile: string,
-	mixer?: object,
-	seekMs?: number
+	mixer?: object
 ): TimelineBlueprintExt<TSR.TimelineContentCCGMedia> {
 	return literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
 		id: '',
@@ -486,8 +487,8 @@ export function createLastHeadlineHoldMediaObject(
 			deviceType: TSR.DeviceType.CASPARCG,
 			type: TSR.TimelineContentTypeCasparCg.MEDIA,
 			file: casparFile,
-			playing: false,
-			...(seekMs !== undefined && seekMs > 0 ? { seek: seekMs } : { noStarttime: true }),
+			playing: true,
+			noStarttime: true,
 			...(mixer ? { mixer } : {}),
 		},
 	})

@@ -185,8 +185,8 @@ export const baseManifest: Omit<ShowStyleBlueprintManifest<ShowStyleConfig>, 'bl
 			// Arm the on-air part's dormant preview piece with the actual next
 			// part's look media — follows re-nexts and crosses segment boundaries.
 			await armIdleLookPreviewForNext(context, config)
-			// Arm the dormant headline-hold PAUSE when the actual next part is the
-			// intro — only that headline freezes; re-nexts disarm it again.
+			// Arm the dormant headline-hold when the actual next part is the
+			// intro — only that headline holds its last frame; re-nexts disarm.
 			await armLastHeadlineHoldForNext(context)
 		}
 		if (playoutState.getKey('bgMusicAStarted') && nextPartInstance) {
