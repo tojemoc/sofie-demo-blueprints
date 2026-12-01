@@ -9,6 +9,7 @@ These blueprints work with the [Rundown Editor](https://github.com/SuperFlyTV/so
 ### Essential
 
 - A [Sofie Core](https://github.com/Sofie-Automation/sofie-core) release 53 setup.
+- [Node.js](https://nodejs.org) 22 or later and Yarn 4.18.1 — needed to build the blueprint bundles below. Corepack fetches the pinned Yarn automatically once enabled (`corepack enable`); on Node.js 25 or later, Corepack is no longer bundled — install it first with `npm install -g corepack`.
 
 ### Recommended
 
@@ -47,21 +48,22 @@ These blueprints work with the [Rundown Editor](https://github.com/SuperFlyTV/so
 1. Ensure that [`playout-gateway`](https://github.com/Sofie-Automation/sofie-core/tree/main/packages/playout-gateway) is running and attached to the studio.
    - Under the Studios heading, expand your studio and click Attached Devices.
    - Click the plus icon (`+`) and attach the Playout gateway.
-1. Head to the [releases](https://github.com/SuperFlyTV/sofie-demo-blueprints/releases) page and download the `demo-blueprints-r*.zip` file for the latest release.
-1. Extract the zip archive and upload each of blueprints via the Sofie UI:
+1. Build the blueprint bundles from this repository (no published release contains the `studio360`/`spravy360s` bundles yet) — follow [Installation (for developers)](#installation-for-developers) and come back here.
+1. Upload each blueprint from `packages/blueprints/dist/` via the Sofie UI:
    - Back on the Sofie settings page, click the plus icon (`+`) to the right of the Blueprints heading.
    - Select the new blueprint and then click "Upload Blueprints".
-   - Select `system-bundle.js` from the extracted zip archive.
+   - Select `system-bundle.js` from `packages/blueprints/dist/`.
    - Name this blueprint `system`.
    - Click the plus icon again to add another blueprint.
-   - This time, upload `demostudio-bundle.js`, naming it `demostudio`.
-   - Repeat for `demoshowstyle-bundle.js`, naming it `demoshowstyle`.
+   - This time, upload `studio360-bundle.js`, naming it `studio360`.
+   - Repeat for `spravy360s-bundle.js`, naming it `spravy360s`.
 1. Assign the blueprints:
    - Select the `system` blueprint and click the "Assign" button.
    - Under the Studios heading, expand your studio and click Generic Properties.
-   - In the Blueprint dropdown, select `demostudio`.
+   - In the Blueprint dropdown, select `studio360`.
    - Under the Show Styles heading, expand your showstyle and click Generic Properties.
-   - In the Blueprint dropdown, select `demoshowstyle`.
+   - In the Blueprint dropdown, select `spravy360s`.
+   - If you are upgrading an existing database, re-select the config preset on the studio and the show style after changing their blueprint (the previous preset no longer exists) before continuing to the migrations below.
 1. Run the blueprint migrations
    - Under the Tools heading, click "Upgrade Database".
    - Fill out any fields and run the migrations.
@@ -75,7 +77,7 @@ These blueprints work with the [Rundown Editor](https://github.com/SuperFlyTV/so
    - Fill out the Host and Port fields.
      - For an ATEM, the port will be `9910`.
      - For vMix, the port can be obtained from "Settings > Web Contoller". It defaults to `8088`.
-1. Go back to the Studio Blueprint Configuration page (<http://localhost:3000/settings/studio/demostudio/blueprint-config>).
+1. Go back to your studio's Blueprint Configuration page (Settings → Studios → your studio → Blueprint Configuration; `studio360` is the blueprint id, not your Studio document id).
    - Create and fill out the configuration for the devices you have.
      - If using an ATEM for your vision mixer, ensure that you have the following inputs configured: 2 `camera`, 1 `remote`, 1 `mediaplayer`, and 1 `graphics`.
      - If using vMix, ensure that you have all of the above and 1 `multiview` input configured. This input will be used for DVEs.
@@ -97,12 +99,13 @@ In-depth documentation can be found here: https://superflytv.github.io/sofie-dem
 For developers, the installation steps are as follows:
 
 ```sh
-git clone https://github.com/SuperFlyTV/sofie-demo-blueprints.git
+git clone -b chore/rename-360 https://github.com/tojemoc/sofie-demo-blueprints.git
+cd sofie-demo-blueprints
 yarn
-yarn dist
+yarn build:blueprints
 ```
 
-The `dist/*-bundle.js` files can then be uploaded, assigned, and configured in the Sofie UI.
+The `packages/blueprints/dist/*-bundle.js` files can then be uploaded, assigned, and configured in the Sofie UI.
 
 ## Development
 

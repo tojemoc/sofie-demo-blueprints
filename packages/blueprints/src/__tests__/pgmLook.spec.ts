@@ -567,7 +567,9 @@ describe('pgmLook look-kind channels + route', () => {
 		expect(realIluPiece).toBeDefined()
 		expect(realIluPiece?.postrollDuration ?? 0).toBe(0)
 
-		// Next = intro → the hold arms with a PAUSE clone of the live headline ILU.
+		// Next = intro → the hold arms with a keep-playing clone of the live
+		// headline ILU: no seek/no PAUSE, the clip just plays out to its own
+		// last frame under the intro.
 		const updates: ArmUpdate[] = []
 		await armLastHeadlineHoldForNext(
 			mockArmContext(
@@ -580,15 +582,13 @@ describe('pgmLook look-kind channels + route', () => {
 		const holdMedia = (armed?.piece?.content?.timelineObjects ?? [])[0] as
 			{ layer?: unknown; priority?: number; content?: unknown } | undefined
 		expect(holdMedia?.layer).toBe(CasparCGLayers.CasparCGIluPlayer)
-		// Freeze lands at clip-time 3.5 s: hold piece starts at 4100, the armed
-		// clip began at 600 (post-slide-out window) → seek 4100 − 600 = 3500.
 		expect(holdMedia?.content).toMatchObject({
 			type: TSR.TimelineContentTypeCasparCg.MEDIA,
 			file: 'clips/HEADLINE3',
-			playing: false,
-			seek: 3500,
+			playing: true,
+			noStarttime: true,
 		})
-		expect(holdMedia?.content).not.toHaveProperty('noStarttime')
+		expect(holdMedia?.content).not.toHaveProperty('seek')
 		expect(holdMedia?.priority).toBe(2)
 
 		// Next = another headline → the hold stays dormant (baked slide-out plays).

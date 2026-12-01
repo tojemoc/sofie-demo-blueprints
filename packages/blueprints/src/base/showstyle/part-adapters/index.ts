@@ -33,6 +33,8 @@ import {
 	VTProps,
 } from '../definitions/index.js'
 import {
+	bgMusicDeclarationForObjects,
+	createBackgroundMusicBedPiece,
 	createSportBackgroundMusicPiece,
 	duckAudioBedPieceDuringWipe,
 	getWipeSfxStartMs,
@@ -40,9 +42,10 @@ import {
 	isSjvSegmentName,
 	isSportSegmentName,
 	isZaverSegmentName,
-	markVmixSportBedEmitted,
 	previousSegmentNameForGeneration,
 	setVmixActiveBedForGeneration,
+	setVmixBedForPartGeneration,
+	VmixBed,
 } from '../helpers/backgroundMusic.js'
 import { normalizeLayeredVideoFileName, partHasOutroOverlay, resolveWipeDurationMs } from '../helpers/clips.js'
 import { parseConfig } from '../helpers/config.js'
@@ -148,12 +151,28 @@ export function generateParts(
 ): BlueprintResultSegment {
 	context.logDebug('Generating parts for intermediateSegment: ' + JSON.stringify(intermediateSegment, null, 2))
 	const studioConfig = parseConfig(context).studio
-	// Wipe mute pieces ask which bed the segment owns (C from Šport onward).
+	// Wipe mute pieces ask which bed the segment owns (C from Šport onward,
+	// or whatever the last `bg-music` piece in an earlier segment declared).
+	let segmentDeclaredBed: VmixBed | undefined
+	for (const rawPart of intermediateSegment.parts) {
+		const partPayload = rawPart.payload as { float?: boolean; skip?: boolean } | undefined
+		if (partPayload?.float || partPayload?.skip || rawPart.type === PartType.Invalid) continue
+		segmentDeclaredBed = bgMusicDeclarationForObjects(rawPart.objects ?? [])?.bed ?? segmentDeclaredBed
+	}
+	// Šport without a declaration still switches to C — resolved before part
+	// generation so the segment's own wipe mutes target C (the appended piece
+	// below performs the switch on the first wipe-bearing part).
+	const sportFallbackC =
+		segmentDeclaredBed === undefined &&
+		isSportSegmentName(intermediateSegment.payload.name ?? '') &&
+		intermediateSegment.parts.length > 0
 	setVmixActiveBedForGeneration(
 		context.rundownId,
 		intermediateSegment.payload.externalId,
 		intermediateSegment.payload.name ?? '',
-		intermediateSegment.payload.rank
+		intermediateSegment.payload.rank,
+		segmentDeclaredBed,
+		sportFallbackC
 	)
 	// Segment regeneration replaces its earlier countup copies — the claim must
 	// re-emit the mute/sustain instead of suppressing against the stale mark.
@@ -202,6 +221,14 @@ export function generateParts(
 		// Editorial skip / float — never on-air; leave lookSlots unchanged for DB→DB peek.
 		const ingestPayload = rawPart.payload as { float?: boolean; skip?: boolean }
 		const floatedOrSkipped = Boolean(ingestPayload.float || ingestPayload.skip)
+		// A `bg-music` piece switches the bed at its part — before pieces generate
+		// so this part's wipe mutes already target the declared bed.
+		if (!floatedOrSkipped && rawPart.type !== PartType.Invalid) {
+			const declared = bgMusicDeclarationForObjects(rawPart.objects ?? [])
+			if (declared?.bed) {
+				setVmixBedForPartGeneration(context.rundownId, declared.bed)
+			}
+		}
 		// Peek BEFORE claim. Default peek is B — baseline PGM is `route://4`, so the
 		// first look-bearing Take claims idle A and LOADBGs off-air before the route flips.
 		// Until the first claim, previousLookSlot is undefined (baseline underlay only).
@@ -559,9 +586,9 @@ export function generateParts(
 
 	// Every headline part carries a DORMANT `_headline_hold` piece — which part is
 	// "last before intro" is only known at runtime (the intro may sit in the next
-	// segment), so `onSetAsNext` arms it with a PAUSE object when the actual next
-	// part is the intro. Until armed the empty piece is a no-op and the clip's
-	// PUSH slide-out plays on removal.
+	// segment), so `onSetAsNext` arms it with a keep-playing clone when the actual
+	// next part is the intro. Until armed the empty piece is a no-op and the
+	// clip's PUSH slide-out plays on removal.
 	for (let i = 0; i < parts.length; i++) {
 		const generated = parts[i]
 		const rawPart = intermediateSegment.parts[i]
@@ -578,8 +605,8 @@ export function generateParts(
 			)
 		if (!iluEntry) continue // ad-lib-only headline: nothing on air to freeze
 		// shortcut: +3.5 s assumes the mov's in-anim ends ~1.5 s into the clip;
-		// there is no out-anim, so every later clip time is the static hold and
-		// 3.5 s freezes a full-hold frame. Re-measure if headline files change.
+		// the armed clone is a no-op swap, so the hold piece only needs to be in
+		// place before the intro Take clears the layer.
 		const clipStartMs =
 			(typeof iluEntry.piece.enable?.start === 'number' ? iluEntry.piece.enable.start : 0) +
 			(typeof iluEntry.obj.enable === 'object' &&
@@ -588,9 +615,9 @@ export function generateParts(
 				? iluEntry.obj.enable.start
 				: 0)
 		const durationMs = Number(rawPart.payload?.duration) || generated.part.expectedDuration || 0
-		// Short part: freeze on the latest reachable frame (1f before part end)
-		// rather than skipping the hold — the armed seek stays on the fixed
-		// HEADLINE_HOLD_CLIP_FRAME_MS static frame regardless of this start.
+		// Short part: enable the hold as late as safely possible (1f before
+		// part end) rather than skipping it — the piece still needs to be
+		// armed-and-live when the intro Take lands.
 		const freezeAtMs =
 			durationMs > 0
 				? Math.min(clipStartMs + HEADLINE_HOLD_CLIP_FRAME_MS, Math.max(0, durationMs - 20))
@@ -662,17 +689,43 @@ export function generateParts(
 	// on-air part through a full sting so cross-segment wiped Takes keep picture.
 	raiseLookMediaPostrollForCrossSegmentWipe(parts)
 
-	if (isSportSegmentName(intermediateSegment.payload.name)) {
-		// C ownership sticks only for segments that emit the piece — an empty
-		// Šport segment leaves the live bed alone for ZÁVER's restart/unmute.
-		markVmixSportBedEmitted(
-			context.rundownId,
-			intermediateSegment.payload.externalId,
-			intermediateSegment.payload.name ?? '',
-			parts.length > 0
+	// Explicit bed switches: a `bg-music` piece on a part starts that bed from
+	// this part onward (and mutes the other) — the RE-side switch marker.
+	let declaredBedEmitted = false
+	for (let i = 0; i < parts.length; i++) {
+		const rawPart = intermediateSegment.parts[i]
+		const rawPayload = rawPart?.payload as { float?: boolean; skip?: boolean; externalId?: string } | undefined
+		if (rawPayload?.float || rawPayload?.skip || parts[i].part.invalid) continue
+		const declared = bgMusicDeclarationForObjects(rawPart?.objects ?? [])
+		if (!declared) continue
+		const bedPiece = createBackgroundMusicBedPiece(
+			context,
+			studioConfig,
+			declared.fileName,
+			`BG music ${declared.bed ?? declared.fileName}`,
+			`${rawPayload?.externalId ?? 'bg_music'}_bg_music`
 		)
+		if (!bedPiece) continue
+		// Duck under the part's entrance wipe — same shape as the sport fallback below.
+		const wipe = findWipeVideoObject(rawPart?.objects ?? [])
+		if (wipe) {
+			const rawWipeFile =
+				(typeof wipe.attributes?.fileName === 'string' && wipe.attributes.fileName.trim()) ||
+				(typeof wipe.clipName === 'string' && wipe.clipName.trim()) ||
+				''
+			const wipeFile = rawWipeFile ? normalizeLayeredVideoFileName('wipe', rawWipeFile) : undefined
+			duckAudioBedPieceDuringWipe(
+				bedPiece,
+				resolveWipeDurationMs(wipe.duration, wipeFile),
+				getWipeSfxStartMs(studioConfig, wipeFile)
+			)
+		}
+		parts[i].pieces.push(bedPiece)
+		declaredBedEmitted = true
 	}
-	if (isSportSegmentName(intermediateSegment.payload.name) && parts.length > 0) {
+
+	// Fallback for rundowns without bg-music declarations: Šport still starts C.
+	if (!declaredBedEmitted && isSportSegmentName(intermediateSegment.payload.name) && parts.length > 0) {
 		// Prefer the wipe-entrance Take (first VO / wipe host), not a skipped open GFX shell.
 		const sportEntranceIdx = Math.max(
 			0,

@@ -7,11 +7,6 @@ export function getShowStyleId(
 	showStyles: ReadonlyDeep<IBlueprintShowStyleBase[]>,
 	_ingestRundown: IngestRundown
 ): string | null {
-	const showStyle =
-		showStyles.find((s) => s._id === 'demo-main-showstyle' || s.blueprintId === 'sofie-showstyle') || showStyles[0]
-	if (showStyle) {
-		return showStyle._id
-	}
-
-	return null
+	const showStyle = showStyles.find((s) => s.blueprintId === 'spravy360s')
+	return showStyle?._id ?? null
 }

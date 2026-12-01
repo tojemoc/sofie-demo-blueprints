@@ -7,12 +7,20 @@ import {
 	PlaylistTimingType,
 } from '@sofie-automation/blueprints-integration'
 
+import { EditorIngestPart } from '../../../code-copy/rundown-editor/index.js'
 import { SpreadsheetIngestRundown } from '../../../code-copy/spreadsheet-gateway/index.js'
+import { resolveSegmentType } from '../../../common/definitions/rundownEditorTypes.js'
 import { literal } from '../../../common/util.js'
-import { beginVmixBedGeneration, isSportSegmentName } from '../helpers/backgroundMusic.js'
+import { PartType } from '../definitions/index.js'
+import {
+	beginVmixBedGeneration,
+	declaredVmixBedForIngestSegment,
+	isSportSegmentName,
+} from '../helpers/backgroundMusic.js'
 import { beginCountupRevealGeneration } from '../helpers/countupReveal.js'
 import { RundownMetadata } from '../helpers/metadata.js'
 import { beginLookSlotGeneration } from '../helpers/pgmLook.js'
+import { normalizeEditorIngestPart, parseEditorPart } from '../sofie-editor-parsers/index.js'
 import { getBaseline } from './baseline.js'
 import { getGlobalActions } from './globalActions.js'
 import { getGlobalAdlibs } from './globalAdlibs.js'
@@ -24,16 +32,36 @@ export function getRundown(
 	context.logDebug(
 		'------------------------------- getRundown ----------------------------------------------------------------'
 	)
-	const bedSegments = ingestRundown.segments.map((segment) => ({
-		externalId: segment.externalId,
-		rank: segment.rank,
-		name: segment.name,
-		// Empty Šport segments promote C by name but emit no bed piece — the
-		// restored snapshot must not leave them counting toward C ownership.
-		// Converters yield zero parts without a segment payload, so gate on it too.
-		producesC:
-			isSportSegmentName(segment.name ?? '') && Boolean(segment.payload) && (segment.parts?.length ?? 0) > 0,
-	}))
+	const bedSegments = ingestRundown.segments.map((segment) => {
+		const segmentType = segment.payload
+			? resolveSegmentType(segment.payload)
+			: resolveSegmentType({ name: segment.name })
+		// Invalid parts cannot declare a bed — same classification the
+		// converted part gets in generateParts. Payloads without a pieces
+		// array are non-editor ingest; they carry no declarations anyway.
+		const declarableParts = segment.parts?.filter((part) => {
+			const partPayload = part.payload as EditorIngestPart | undefined
+			if (!Array.isArray(partPayload?.pieces)) return true
+			// parseEditorPart needs the internal objectTypes convertIngestData
+			// produces; classify a clone — the normalization mutates pieces.
+			const cloned: EditorIngestPart = {
+				...partPayload,
+				pieces: partPayload.pieces.map((piece) => ({ ...piece, attributes: { ...piece.attributes } })),
+			}
+			normalizeEditorIngestPart(cloned, part.name, segmentType)
+			return parseEditorPart(cloned).type !== PartType.Invalid
+		})
+		return {
+			externalId: segment.externalId,
+			rank: segment.rank,
+			name: segment.name,
+			// Šport without a declaration still switches to C — record it so
+			// successor resolution and snapshot restore see the generated bed.
+			declaresBed:
+				declaredVmixBedForIngestSegment({ parts: declarableParts }) ??
+				(isSportSegmentName(segment.name) && (segment.parts?.length ?? 0) > 0 ? 'C' : undefined),
+		}
+	})
 	beginCountupRevealGeneration(ingestRundown.externalId)
 	beginLookSlotGeneration(ingestRundown.externalId)
 	beginVmixBedGeneration(ingestRundown.externalId, bedSegments)

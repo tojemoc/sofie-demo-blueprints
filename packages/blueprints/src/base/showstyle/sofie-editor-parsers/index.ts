@@ -68,7 +68,7 @@ function hasGraphicPiece(part: EditorIngestPart): boolean {
 	)
 }
 
-function parseEditorPart(partPayload: EditorIngestPart): PartProps<AllProps> {
+export function parseEditorPart(partPayload: EditorIngestPart): PartProps<AllProps> {
 	const partType = partPayload.type ?? ''
 
 	if (partType.match(/doublebox|double-box/i)) {
@@ -139,6 +139,91 @@ function parseEditorPart(partPayload: EditorIngestPart): PartProps<AllProps> {
 }
 
 /**
+ * Rewrites raw Rundown Editor pieces into internal form in place — objectType
+ * → Video/Graphic, clipName resolution, ms durations — the mapping
+ * {@link convertIngestData} applies before {@link parseEditorPart}. Callers
+ * classifying shared ingest data must pass a clone: this mutates the payload
+ * and its pieces.
+ */
+export function normalizeEditorIngestPart(
+	partPayload: EditorIngestPart,
+	partName: string | undefined,
+	segmentType: SegmentType
+): void {
+	// Logo + countup: first DoubleBox Take PLAYs `assets/countup` (not baseline / not per-part gfx/logo-bug).
+	partPayload.pieces = partPayload.pieces.filter((piece) => piece.objectType.trim().toLowerCase() !== 'logo-bug')
+
+	partPayload.pieces.forEach((piece) => {
+		if ((piece.objectType as ObjectType) === ObjectType.Graphic) {
+			piece.clipName = normalizeGenericGraphicTemplate(piece.attributes.template)
+		} else if ((piece.objectType as ObjectType) === ObjectType.Video) {
+			piece.clipName = piece.attributes.fileName as string
+		}
+
+		piece.duration = (piece.duration ?? 0) * 1000
+		if (piece.objectTime === undefined || piece.objectTime === null || Number.isNaN(piece.objectTime)) {
+			piece.objectTime = 0
+		} else {
+			piece.objectTime = piece.objectTime * 1000
+		}
+
+		const layeredType = normalizeRundownEditorLayeredVideoPieceType(piece.objectType)
+		if (layeredType) {
+			const playLayer = playLayerForVideoPieceType(layeredType)
+			const rawFileName =
+				(typeof piece.attributes.fileName === 'string' && piece.attributes.fileName.trim()) ||
+				(playLayer === 'background' ? DEFAULT_BG_LOOP_FILE : '') ||
+				(playLayer === 'wipe' ? DEFAULT_WIPE_FILE : '') ||
+				(playLayer === 'effects' && layeredType === 'outro' ? DEFAULT_OUTRO_FILE : '')
+			const fileName = rawFileName ? normalizeLayeredVideoFileName(playLayer, rawFileName) : ''
+
+			piece.objectType = ObjectType.Video
+			piece.clipName = fileName
+			piece.attributes = {
+				...piece.attributes,
+				fileName: fileName || piece.attributes.fileName,
+				playLayer,
+				...(playLayer === 'background' && piece.attributes.loop === undefined ? { loop: true } : {}),
+			}
+		} else if (isRundownEditorGraphicPieceType(piece.objectType)) {
+			let graphicPieceType = piece.objectType.trim().toLowerCase()
+			const partRawType = String(partPayload.type || partName || '')
+			// Stale závěr/avízo pieces often remain `headline` + bypass after smoke migrated
+			// to `doublebox-ilu`. On a DoubleBox part, coerce so ILU gets PGM window FILL
+			// instead of fullscreen prerendered bypass.
+			if (
+				graphicPieceType === 'headline' &&
+				/doublebox|double-box/i.test(partRawType) &&
+				typeof piece.attributes.iluFile === 'string' &&
+				piece.attributes.iluFile.trim()
+			) {
+				graphicPieceType = 'doublebox-ilu'
+				delete piece.attributes.iluPrerendered
+				delete piece.attributes.bypass
+			}
+			// Opening/intro presenter L3D must be `l3d-mod`.
+			// Retired guest/topic `l3d-predstavovak` → `l3d-syn` (RE no longer ships it).
+			if (graphicPieceType === 'l3d-predstavovak') {
+				graphicPieceType = segmentType === SegmentType.OPENING ? 'l3d-mod' : 'l3d-syn'
+			}
+			piece.clipName = graphicPieceType === 'weather' ? 'gfx/pocasie' : 'gfx/' + graphicPieceType
+			piece.objectType = ObjectType.Graphic
+
+			// Pass piece name to template as an attribute if it exists
+			if (piece.name) {
+				piece.attributes.pieceName = piece.name
+			}
+
+			// Legacy spravy/<rundownId>/clips/… → flat clips/<file>
+			const iluFile = piece.attributes.iluFile
+			if (typeof iluFile === 'string' && iluFile.trim()) {
+				piece.attributes.iluFile = getDemoClipPath(undefined, iluFile)
+			}
+		}
+	})
+}
+
+/**
  * This function converts from raw ingest segments to parsed segments, we
  * make sure to parse to the data structure originally used by the
  * Editor
@@ -156,81 +241,7 @@ export function convertIngestData(context: IRundownUserContext, ingestSegment: S
 
 		ingestSegment.parts.forEach((part) => {
 			const partPayload = part.payload as EditorIngestPart
-
-			// Logo + countup: first DoubleBox Take PLAYs `assets/countup` (not baseline / not per-part gfx/logo-bug).
-			partPayload.pieces = partPayload.pieces.filter(
-				(piece) => piece.objectType.trim().toLowerCase() !== 'logo-bug'
-			)
-
-			partPayload.pieces.forEach((piece) => {
-				if ((piece.objectType as ObjectType) === ObjectType.Graphic) {
-					piece.clipName = normalizeGenericGraphicTemplate(piece.attributes.template)
-				} else if ((piece.objectType as ObjectType) === ObjectType.Video) {
-					piece.clipName = piece.attributes.fileName as string
-				}
-
-				piece.duration = (piece.duration ?? 0) * 1000
-				if (piece.objectTime === undefined || piece.objectTime === null || Number.isNaN(piece.objectTime)) {
-					piece.objectTime = 0
-				} else {
-					piece.objectTime = piece.objectTime * 1000
-				}
-
-				const layeredType = normalizeRundownEditorLayeredVideoPieceType(piece.objectType)
-				if (layeredType) {
-					const playLayer = playLayerForVideoPieceType(layeredType)
-					const rawFileName =
-						(typeof piece.attributes.fileName === 'string' && piece.attributes.fileName.trim()) ||
-						(playLayer === 'background' ? DEFAULT_BG_LOOP_FILE : '') ||
-						(playLayer === 'wipe' ? DEFAULT_WIPE_FILE : '') ||
-						(playLayer === 'effects' && layeredType === 'outro' ? DEFAULT_OUTRO_FILE : '')
-					const fileName = rawFileName ? normalizeLayeredVideoFileName(playLayer, rawFileName) : ''
-
-					piece.objectType = ObjectType.Video
-					piece.clipName = fileName
-					piece.attributes = {
-						...piece.attributes,
-						fileName: fileName || piece.attributes.fileName,
-						playLayer,
-						...(playLayer === 'background' && piece.attributes.loop === undefined ? { loop: true } : {}),
-					}
-				} else if (isRundownEditorGraphicPieceType(piece.objectType)) {
-					let graphicPieceType = piece.objectType.trim().toLowerCase()
-					const partRawType = String(partPayload.type || part.name || '')
-					// Stale závěr/avízo pieces often remain `headline` + bypass after smoke migrated
-					// to `doublebox-ilu`. On a DoubleBox part, coerce so ILU gets PGM window FILL
-					// instead of fullscreen prerendered bypass.
-					if (
-						graphicPieceType === 'headline' &&
-						/doublebox|double-box/i.test(partRawType) &&
-						typeof piece.attributes.iluFile === 'string' &&
-						piece.attributes.iluFile.trim()
-					) {
-						graphicPieceType = 'doublebox-ilu'
-						delete piece.attributes.iluPrerendered
-						delete piece.attributes.bypass
-					}
-					// Opening/intro presenter L3D must be `l3d-mod`.
-					// Retired guest/topic `l3d-predstavovak` → `l3d-syn` (RE no longer ships it).
-					if (graphicPieceType === 'l3d-predstavovak') {
-						graphicPieceType = type === SegmentType.OPENING ? 'l3d-mod' : 'l3d-syn'
-					}
-					piece.clipName = graphicPieceType === 'weather' ? 'gfx/pocasie' : 'gfx/' + graphicPieceType
-					piece.objectType = ObjectType.Graphic
-
-					// Pass piece name to template as an attribute if it exists
-					if (piece.name) {
-						piece.attributes.pieceName = piece.name
-					}
-
-					// Legacy spravy/<rundownId>/clips/… → flat clips/<file>
-					const iluFile = piece.attributes.iluFile
-					if (typeof iluFile === 'string' && iluFile.trim()) {
-						piece.attributes.iluFile = getDemoClipPath(undefined, iluFile)
-					}
-				}
-			})
-
+			normalizeEditorIngestPart(partPayload, part.name, type)
 			parts.push(parseEditorPart(partPayload))
 		})
 	} else {
