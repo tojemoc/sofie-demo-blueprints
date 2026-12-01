@@ -267,11 +267,11 @@ jobs:
           SUFFIX="${SUFFIX:-$VERSION}"
           ZIP_NAME="demo-blueprints-${SUFFIX}.zip"
 
+          BUNDLES="system-bundle.js studio360-bundle.js spravy360s-bundle.js"
+
           cd packages/blueprints/dist
-          zip "../../../${ZIP_NAME}" \
-            system-bundle.js \
-            demostudio-bundle.js \
-            demoshowstyle-bundle.js
+          ls $BUNDLES >/dev/null
+          zip "../../../${ZIP_NAME}" $BUNDLES
 
           echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
           echo "release_tag=${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
@@ -341,11 +341,11 @@ jobs:
           ZIP_NAME="demo-blueprints-pre-${SHORT_SHA}.zip"
           TAG_NAME="pre-${GITHUB_SHA}"
 
+          BUNDLES="system-bundle.js studio360-bundle.js spravy360s-bundle.js"
+
           cd packages/blueprints/dist
-          zip "../../../${ZIP_NAME}" \
-            system-bundle.js \
-            demostudio-bundle.js \
-            demoshowstyle-bundle.js
+          ls $BUNDLES >/dev/null
+          zip "../../../${ZIP_NAME}" $BUNDLES
 
           echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
