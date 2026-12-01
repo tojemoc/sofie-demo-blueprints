@@ -159,12 +159,20 @@ export function generateParts(
 		if (partPayload?.float || partPayload?.skip || rawPart.type === PartType.Invalid) continue
 		segmentDeclaredBed = bgMusicDeclarationForObjects(rawPart.objects ?? [])?.bed ?? segmentDeclaredBed
 	}
+	// Šport without a declaration still switches to C — resolved before part
+	// generation so the segment's own wipe mutes target C (the appended piece
+	// below performs the switch on the first wipe-bearing part).
+	const sportFallbackC =
+		segmentDeclaredBed === undefined &&
+		isSportSegmentName(intermediateSegment.payload.name ?? '') &&
+		intermediateSegment.parts.length > 0
 	setVmixActiveBedForGeneration(
 		context.rundownId,
 		intermediateSegment.payload.externalId,
 		intermediateSegment.payload.name ?? '',
 		intermediateSegment.payload.rank,
-		segmentDeclaredBed
+		segmentDeclaredBed,
+		sportFallbackC
 	)
 	// Segment regeneration replaces its earlier countup copies — the claim must
 	// re-emit the mute/sustain instead of suppressing against the stale mark.

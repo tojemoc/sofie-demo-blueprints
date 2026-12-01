@@ -222,4 +222,16 @@ describe('bg-music piece declarations', () => {
 		expect(getVmixActiveBedForGeneration('rd-decl')).toBe('A')
 		resetVmixBedGenerationForTests()
 	})
+
+	it('the Šport fallback resolves C at segment start and records it for successors', () => {
+		resetVmixBedGenerationForTests()
+		setVmixActiveBedForGeneration('rd-fallback', 'seg-story', 'STORY', 0, 'A')
+		// No declaration on the Šport segment — the appended C piece switches on
+		// its first wipe-bearing part, so the segment resolves C up front.
+		setVmixActiveBedForGeneration('rd-fallback', 'seg-sport', 'ŠPORT', 1, undefined, true)
+		expect(getVmixActiveBedForGeneration('rd-fallback')).toBe('C')
+		setVmixActiveBedForGeneration('rd-fallback', 'seg-late', 'Extra story', 2)
+		expect(getVmixActiveBedForGeneration('rd-fallback')).toBe('C')
+		resetVmixBedGenerationForTests()
+	})
 })

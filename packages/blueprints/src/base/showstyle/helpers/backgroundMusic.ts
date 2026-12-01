@@ -340,14 +340,18 @@ export function restoreVmixBedHistoryForGeneration(
  * know the active bed. `declaredBed` is the bed the segment's own `bg-music`
  * pieces declare (last declaring part wins) — it persists for later segments
  * but does NOT decide this segment's starting bed (its parts switch at their
- * own declaration via {@link setVmixBedForPartGeneration}).
+ * own declaration via {@link setVmixBedForPartGeneration}). `sportFallbackC`
+ * is the Šport no-declaration fallback: its C piece lands on the first
+ * wipe-bearing part, so the whole segment resolves C — recorded as
+ * `declaresBed` so successors and snapshots agree.
  */
 export function setVmixActiveBedForGeneration(
 	rundownId: string,
 	segmentExternalId: string | undefined,
 	segmentName: string,
 	rank?: number,
-	declaredBed?: VmixBed
+	declaredBed?: VmixBed,
+	sportFallbackC = false
 ): void {
 	let state = vmixBedGenerationByRundownId.get(rundownId)
 	if (!state) {
@@ -361,7 +365,7 @@ export function setVmixActiveBedForGeneration(
 		rank: rank ?? existing?.rank ?? Number.MAX_SAFE_INTEGER,
 		order: existing?.order ?? state.nextOrder++,
 		name: segmentName,
-		declaresBed: declaredBed,
+		declaresBed: declaredBed ?? (sportFallbackC ? 'C' : undefined),
 	}
 	state.segments.set(segmentExternalId ?? segmentName, record)
 
@@ -382,6 +386,9 @@ export function setVmixActiveBedForGeneration(
 		else if (!earlierDeclared && isCBlockSegmentName(seg.name)) bed = 'C'
 	}
 	if (!earlierDeclared && isCBlockSegmentName(record.name)) bed = 'C'
+	// The fallback C piece switches on this segment's first wipe-bearing part —
+	// every wipe mute it carries may target C.
+	if (sportFallbackC) bed = 'C'
 	state.currentBed = bed
 }
 
