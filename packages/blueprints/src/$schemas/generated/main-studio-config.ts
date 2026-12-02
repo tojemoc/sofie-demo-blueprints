@@ -141,6 +141,7 @@ export interface VmixProgramConfig {
 	bedVolume?: number
 	restartBedsAfterWipe?: boolean
 	duckBedsDuringWipe?: boolean
+	muteBedsDuringWipe?: boolean
 	bedHitVolume?: number
 	bedRampUpMs?: number
 	bedHitHoldMs?: number

@@ -202,14 +202,6 @@ export function getSourceLayer(): ISourceLayer[] {
 			isHidden: true,
 		},
 		{
-			_id: SourceLayer.BgMusicHit,
-			type: SourceLayerType.AUDIO,
-			_rank: 213,
-			name: 'BG music hit',
-			abbreviation: 'Hit',
-			isHidden: true,
-		},
-		{
 			_id: SourceLayer.BgMusicFx,
 			type: SourceLayerType.AUDIO,
 			_rank: 215,

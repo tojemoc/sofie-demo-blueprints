@@ -3,12 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { PieceLifespan, TSR } from '@sofie-automation/blueprints-integration'
 
 import {
+	BG_MUSIC_A_FILE,
 	BG_MUSIC_C_FILE,
 	bgMusicBedForFileName,
 	bgMusicDeclarationForObjects,
 	createBackgroundMusicBedPiece,
-	createBackgroundMusicStartPiece,
-	createSportBackgroundMusicPiece,
 	createWipeBackgroundMusicMutePiece,
 	duckAudioBedPieceDuringWipe,
 	getVmixActiveBedForGeneration,
@@ -19,6 +18,7 @@ import {
 	KOLISKA_HIT_VOLUME,
 	resetVmixBedGenerationForTests,
 	setVmixActiveBedForGeneration,
+	setVmixBedForPartGeneration,
 } from '../base/showstyle/helpers/backgroundMusic.js'
 import { StudioConfig, VisionMixerDevice } from '../base/studio/helpers/config.js'
 import { CasparCGLayers, VMixLayers } from '../base/studio/layers.js'
@@ -32,6 +32,13 @@ const mockContext = {
 	logInfo: () => undefined,
 	logWarning: () => undefined,
 	logError: () => undefined,
+}
+
+function createRequiredBedPiece(...args: Parameters<typeof createBackgroundMusicBedPiece>) {
+	const piece = createBackgroundMusicBedPiece(...args)
+	expect(piece).toBeDefined()
+	if (!piece) throw new Error('expected bg-music bed piece')
+	return piece
 }
 
 describe('isSportSegmentName', () => {
@@ -48,7 +55,13 @@ describe('isSportSegmentName', () => {
 
 describe('koliska bed envelope', () => {
 	it('starts loud then ducks after the hit window on LED and PGM', () => {
-		const piece = createBackgroundMusicStartPiece(mockContext, hybridCasparConfig)
+		const piece = createRequiredBedPiece(
+			mockContext,
+			hybridCasparConfig,
+			BG_MUSIC_A_FILE,
+			'BG music A',
+			'part_bg_music_a'
+		)
 		expect(piece.lifespan).toBe(PieceLifespan.OutOnRundownEnd)
 		const timelines = piece.content?.timelineObjects ?? []
 		expect(timelines).toHaveLength(2)
@@ -68,7 +81,13 @@ describe('koliska bed envelope', () => {
 	})
 
 	it('does apply koliska keyframes to sport background music', () => {
-		const piece = createSportBackgroundMusicPiece(mockContext, hybridCasparConfig, 'seg-sport')
+		const piece = createRequiredBedPiece(
+			mockContext,
+			hybridCasparConfig,
+			BG_MUSIC_C_FILE,
+			'BG music C',
+			'part_bg_music_c'
+		)
 		expect(piece.content, 'sport background music piece content missing').toBeDefined()
 		const timelines = piece.content?.timelineObjects ?? []
 		expect(timelines).toHaveLength(2)
@@ -84,7 +103,7 @@ describe('koliska bed envelope', () => {
 	})
 
 	it('mutes LED+PGM beds for the wipe SFX window, then EMPTY→bed diff restarts it from 0', () => {
-		const piece = createWipeBackgroundMusicMutePiece(hybridCasparConfig, 'part-sport-1', 2500, 'wipes/wipe')
+		const piece = createWipeBackgroundMusicMutePiece(hybridCasparConfig, 'part-sport-1', 2500, 'wipes/wipe', 'A')
 		expect(piece.name).toBe('BG music mute (Wipe)')
 		const preroll = hybridCasparConfig.casparcgLatency
 		// Piece duration includes preroll so Sofie does not truncate the Take-relative mute.
@@ -124,25 +143,26 @@ describe('koliska bed envelope', () => {
 		}
 	})
 
-	it('restart-off plus duck-off emits no Caspar wipe bed objects', () => {
+	it('restart/duck/mute-off emits no Caspar wipe bed objects', () => {
 		const config: StudioConfig = {
 			...hybridCasparConfig,
 			vmixProgram: {
 				...hybridCasparConfig.vmixProgram,
 				restartBedsAfterWipe: false,
 				duckBedsDuringWipe: false,
+				muteBedsDuringWipe: false,
 			},
 		}
-		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe')
+		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe', 'C')
 		expect(piece.content?.timelineObjects ?? []).toEqual([])
 	})
 
-	it('duck-off still uses a brief EMPTY pulse when Caspar bed restart remains on', () => {
+	it('duck/mute-off still uses a brief EMPTY pulse when Caspar bed restart remains on', () => {
 		const config: StudioConfig = {
 			...hybridCasparConfig,
-			vmixProgram: { ...hybridCasparConfig.vmixProgram, duckBedsDuringWipe: false },
+			vmixProgram: { ...hybridCasparConfig.vmixProgram, duckBedsDuringWipe: false, muteBedsDuringWipe: false },
 		}
-		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe')
+		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe', 'C')
 		const preroll = hybridCasparConfig.casparcgLatency
 		const timelines = piece.content?.timelineObjects ?? []
 		expect(timelines).toHaveLength(2)
@@ -160,7 +180,13 @@ describe('koliska bed envelope', () => {
 	})
 
 	it('ducks sport C during wipe then restores the koliska bed volume at wipe CLEAR', () => {
-		const piece = createSportBackgroundMusicPiece(mockContext, hybridCasparConfig, 'seg-sport')
+		const piece = createRequiredBedPiece(
+			mockContext,
+			hybridCasparConfig,
+			BG_MUSIC_C_FILE,
+			'BG music C',
+			'part_bg_music_c'
+		)
 		const wipeMs = 2500
 		duckAudioBedPieceDuringWipe(piece, wipeMs, 0)
 		for (const tl of piece.content?.timelineObjects ?? []) {
@@ -213,7 +239,7 @@ describe('bg-music piece declarations', () => {
 	})
 
 	it('emits a vMix switch piece: declared bed restarts, other bed is muted', () => {
-		const piece = createBackgroundMusicBedPiece(
+		const piece = createRequiredBedPiece(
 			mockContext,
 			vmixStudioConfig,
 			'loops/bg_music_c.wav',
@@ -224,10 +250,21 @@ describe('bg-music piece declarations', () => {
 		expect(layers).toContain(VMixLayers.VMixBedC)
 		expect(layers).toContain(VMixLayers.VMixBedCAudio)
 		expect(layers).toContain(VMixLayers.VMixBedAAudio)
+		expect(piece?.lifespan).toBe(PieceLifespan.OutOnRundownEnd)
 		const muteA = piece?.content.timelineObjects.find(
 			(tl) => String(tl.layer) === (VMixLayers.VMixBedAAudio as string)
 		)
 		expect((muteA?.content as { muted?: boolean }).muted).toBe(true)
+		const bedInputs = (piece?.content.timelineObjects ?? []).filter(
+			(tl) => String(tl.layer) === (VMixLayers.VMixBedC as string)
+		)
+		expect(bedInputs).toHaveLength(2)
+		const transient = bedInputs.find((tl) => tl.priority === 2)
+		expect(transient?.enable).toMatchObject({ start: 0, duration: 100 })
+		expect((transient?.content as { restart?: string }).restart).toBe('part-x_bg_music')
+		const persistent = bedInputs.find((tl) => tl.priority === 1)
+		expect(persistent?.enable).toEqual({ start: 0 })
+		expect((persistent?.content as { restart?: string }).restart).toBeUndefined()
 		// A file that maps to no bed input cannot switch vMix inputs — no piece.
 		expect(
 			createBackgroundMusicBedPiece(mockContext, vmixStudioConfig, 'loops/other.wav', 'x', 'x_bg_music')
@@ -235,7 +272,7 @@ describe('bg-music piece declarations', () => {
 	})
 
 	it('emits the bed file on the Caspar audio layers for Caspar-owned beds', () => {
-		const piece = createBackgroundMusicBedPiece(
+		const piece = createRequiredBedPiece(
 			mockContext,
 			hybridCasparConfig,
 			'loops/bg_music_a.wav',
@@ -253,31 +290,32 @@ describe('bg-music piece declarations', () => {
 		expect(piece?.expectedPackages).toHaveLength(1)
 	})
 
-	it('a declared bed overrides the C-block name rule for successors', () => {
+	it('declared beds persist by editorial rank and later declarations can switch back', () => {
 		resetVmixBedGenerationForTests()
-		// seg-sport declares C; seg-late declares A — its own parts start on the
-		// inherited C, but a later segment resolves A.
 		setVmixActiveBedForGeneration('rd-decl', 'seg-headlines', 'HEADLINES', 0)
+		expect(getVmixActiveBedForGeneration('rd-decl')).toBeUndefined()
 		setVmixActiveBedForGeneration('rd-decl', 'seg-sport', 'ŠPORT', 1, 'C')
+		// The declaration belongs to a part inside Šport, so the segment starts
+		// undeclared; part generation performs the switch.
+		expect(getVmixActiveBedForGeneration('rd-decl')).toBeUndefined()
+		setVmixBedForPartGeneration('rd-decl', 'C')
+		expect(getVmixActiveBedForGeneration('rd-decl')).toBe('C')
 		setVmixActiveBedForGeneration('rd-decl', 'seg-late', 'ZÁVER + AVIZO', 2, 'A')
-		// ZÁVER is C-named but its own declaration is A — the record keeps A for
-		// successors while this segment's parts still resolve C until its own
-		// declaring part updates the bed mid-generation.
+		// ZÁVER starts with the inherited C even though its own later part declares A.
 		expect(getVmixActiveBedForGeneration('rd-decl')).toBe('C')
 		setVmixActiveBedForGeneration('rd-decl', 'seg-after', 'Extra story', 3)
 		expect(getVmixActiveBedForGeneration('rd-decl')).toBe('A')
 		resetVmixBedGenerationForTests()
 	})
 
-	it('the Šport fallback resolves C at segment start and records it for successors', () => {
+	it('a Šport or weather segment name alone never activates bed C', () => {
 		resetVmixBedGenerationForTests()
-		setVmixActiveBedForGeneration('rd-fallback', 'seg-story', 'STORY', 0, 'A')
-		// No declaration on the Šport segment — the appended C piece switches on
-		// its first wipe-bearing part, so the segment resolves C up front.
-		setVmixActiveBedForGeneration('rd-fallback', 'seg-sport', 'ŠPORT', 1, undefined, true)
-		expect(getVmixActiveBedForGeneration('rd-fallback')).toBe('C')
-		setVmixActiveBedForGeneration('rd-fallback', 'seg-late', 'Extra story', 2)
-		expect(getVmixActiveBedForGeneration('rd-fallback')).toBe('C')
+		setVmixActiveBedForGeneration('rd-no-fallback', 'seg-story', 'STORY', 0)
+		expect(getVmixActiveBedForGeneration('rd-no-fallback')).toBeUndefined()
+		setVmixActiveBedForGeneration('rd-no-fallback', 'seg-sport', 'ŠPORT', 1)
+		expect(getVmixActiveBedForGeneration('rd-no-fallback')).toBeUndefined()
+		setVmixActiveBedForGeneration('rd-no-fallback', 'seg-weather', 'POČASIE', 2)
+		expect(getVmixActiveBedForGeneration('rd-no-fallback')).toBeUndefined()
 		resetVmixBedGenerationForTests()
 	})
 })

@@ -12,11 +12,7 @@ import { SpreadsheetIngestRundown } from '../../../code-copy/spreadsheet-gateway
 import { resolveSegmentType } from '../../../common/definitions/rundownEditorTypes.js'
 import { literal } from '../../../common/util.js'
 import { PartType } from '../definitions/index.js'
-import {
-	beginVmixBedGeneration,
-	declaredVmixBedForIngestSegment,
-	isSportSegmentName,
-} from '../helpers/backgroundMusic.js'
+import { beginVmixBedGeneration, declaredVmixBedForIngestSegment } from '../helpers/backgroundMusic.js'
 import { beginCountupRevealGeneration } from '../helpers/countupReveal.js'
 import { RundownMetadata } from '../helpers/metadata.js'
 import { beginLookSlotGeneration } from '../helpers/pgmLook.js'
@@ -55,11 +51,8 @@ export function getRundown(
 			externalId: segment.externalId,
 			rank: segment.rank,
 			name: segment.name,
-			// Šport without a declaration still switches to C — record it so
-			// successor resolution and snapshot restore see the generated bed.
-			declaresBed:
-				declaredVmixBedForIngestSegment({ parts: declarableParts }) ??
-				(isSportSegmentName(segment.name) && (segment.parts?.length ?? 0) > 0 ? 'C' : undefined),
+			// Only explicit `bg-music` pieces own bed state — no sport/name fallback.
+			declaresBed: declaredVmixBedForIngestSegment({ parts: declarableParts }),
 		}
 	})
 	beginCountupRevealGeneration(ingestRundown.externalId)
