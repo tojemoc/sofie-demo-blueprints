@@ -1902,7 +1902,7 @@ describe('pgmLook look-kind channels + route', () => {
 		const intermediate = convertIngestData(mockIngestContext, ingest)
 		const generated = generateParts(mockSegmentContext(), intermediate, undefined, createLookSlotSequence())
 		const sportFirst = generated.parts.find((part) =>
-			part.pieces.some((piece) => piece.name === 'BG music C (Šport)')
+			part.pieces.some((piece) => piece.name === 'BG music C' || piece.name === 'BG music C (Šport)')
 		)
 		expect(sportFirst).toBeDefined()
 		if (!sportFirst) return
@@ -1959,7 +1959,9 @@ describe('pgmLook look-kind channels + route', () => {
 		)
 		expect(l3dEmpty?.enable).toEqual({ start: 0, duration: Math.max(wipeDurationMs, objectTimeMs) })
 
-		const sportMusic = sportFirst.pieces.find((piece) => piece.name === 'BG music C (Šport)')
+		const sportMusic = sportFirst.pieces.find(
+			(piece) => piece.name === 'BG music C' || piece.name === 'BG music C (Šport)'
+		)
 		expect(sportMusic).toBeDefined()
 		expect(
 			(sportMusic?.content.timelineObjects ?? []).every((obj) =>

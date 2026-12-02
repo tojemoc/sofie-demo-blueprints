@@ -35,7 +35,6 @@ import {
 import {
 	bgMusicDeclarationForObjects,
 	createBackgroundMusicBedPiece,
-	createSportBackgroundMusicPiece,
 	duckAudioBedPieceDuringWipe,
 	duckBedsDuringWipe,
 	getWipeSfxStartMs,
@@ -152,28 +151,20 @@ export function generateParts(
 ): BlueprintResultSegment {
 	context.logDebug('Generating parts for intermediateSegment: ' + JSON.stringify(intermediateSegment, null, 2))
 	const studioConfig = parseConfig(context).studio
-	// Wipe mute pieces ask which bed the segment owns (C from Šport onward,
-	// or whatever the last `bg-music` piece in an earlier segment declared).
+	// Wipe mute pieces ask which bed the last explicit `bg-music` declaration
+	// in editorial order activated. No declaration means no bed behavior.
 	let segmentDeclaredBed: VmixBed | undefined
 	for (const rawPart of intermediateSegment.parts) {
 		const partPayload = rawPart.payload as { float?: boolean; skip?: boolean } | undefined
 		if (partPayload?.float || partPayload?.skip || rawPart.type === PartType.Invalid) continue
 		segmentDeclaredBed = bgMusicDeclarationForObjects(rawPart.objects ?? [])?.bed ?? segmentDeclaredBed
 	}
-	// Šport without a declaration still switches to C — resolved before part
-	// generation so the segment's own wipe mutes target C (the appended piece
-	// below performs the switch on the first wipe-bearing part).
-	const sportFallbackC =
-		segmentDeclaredBed === undefined &&
-		isSportSegmentName(intermediateSegment.payload.name ?? '') &&
-		intermediateSegment.parts.length > 0
 	setVmixActiveBedForGeneration(
 		context.rundownId,
 		intermediateSegment.payload.externalId,
 		intermediateSegment.payload.name ?? '',
 		intermediateSegment.payload.rank,
-		segmentDeclaredBed,
-		sportFallbackC
+		segmentDeclaredBed
 	)
 	// Segment regeneration replaces its earlier countup copies — the claim must
 	// re-emit the mute/sustain instead of suppressing against the stale mark.
@@ -692,7 +683,6 @@ export function generateParts(
 
 	// Explicit bed switches: a `bg-music` piece on a part starts that bed from
 	// this part onward (and mutes the other) — the RE-side switch marker.
-	let declaredBedEmitted = false
 	for (let i = 0; i < parts.length; i++) {
 		const rawPart = intermediateSegment.parts[i]
 		const rawPayload = rawPart?.payload as { float?: boolean; skip?: boolean; externalId?: string } | undefined
@@ -707,7 +697,7 @@ export function generateParts(
 			`${rawPayload?.externalId ?? 'bg_music'}_bg_music`
 		)
 		if (!bedPiece) continue
-		// Duck under the part's entrance wipe — same shape as the sport fallback below.
+		// Duck under the part's entrance wipe.
 		const wipe = findWipeVideoObject(rawPart?.objects ?? [])
 		if (wipe && duckBedsDuringWipe(studioConfig)) {
 			const rawWipeFile =
@@ -722,47 +712,6 @@ export function generateParts(
 			)
 		}
 		parts[i].pieces.push(bedPiece)
-		declaredBedEmitted = true
-	}
-
-	// Fallback for rundowns without bg-music declarations: Šport still starts C.
-	if (!declaredBedEmitted && isSportSegmentName(intermediateSegment.payload.name) && parts.length > 0) {
-		// Prefer the wipe-entrance Take (first VO / wipe host), not a skipped open GFX shell.
-		const sportEntranceIdx = Math.max(
-			0,
-			parts.findIndex((part) =>
-				part.pieces.some(
-					(piece) =>
-						piece.sourceLayerId === (SourceLayer.VO as string) ||
-						piece.sourceLayerId === (SourceLayer.PgmWipe as string) ||
-						piece.name === 'BG music mute (Wipe)'
-				)
-			)
-		)
-		const entrancePart = parts[sportEntranceIdx] ?? parts[0]
-		const entranceRaw = intermediateSegment.parts[sportEntranceIdx] ?? intermediateSegment.parts[0]
-		const sportMusic = createSportBackgroundMusicPiece(
-			context,
-			studioConfig,
-			entranceRaw?.payload.externalId ?? 'sport'
-		)
-		// Sport C is appended after finalize — duck it for wipe_sport on the entrance Take.
-		// Duck from the SFX start (not Take — keeps the bed under the wipe's silent head),
-		// restore at sting end so the bed is back when the wipe CLEARs.
-		const wipe = findWipeVideoObject(entranceRaw?.objects ?? [])
-		if (wipe && duckBedsDuringWipe(studioConfig)) {
-			const rawWipeFile =
-				(typeof wipe.attributes?.fileName === 'string' && wipe.attributes.fileName.trim()) ||
-				(typeof wipe.clipName === 'string' && wipe.clipName.trim()) ||
-				''
-			const wipeFile = rawWipeFile ? normalizeLayeredVideoFileName('wipe', rawWipeFile) : undefined
-			duckAudioBedPieceDuringWipe(
-				sportMusic,
-				resolveWipeDurationMs(wipe.duration, wipeFile),
-				getWipeSfxStartMs(studioConfig, wipeFile)
-			)
-		}
-		entrancePart.pieces.push(sportMusic)
 	}
 
 	return {
