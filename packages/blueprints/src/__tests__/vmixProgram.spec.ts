@@ -421,10 +421,9 @@ describe('vMix studio beds + DoubleBox background (smoke rundown)', () => {
 			for (const piece of pieces.filter((p) => p.name.startsWith('BG music mute'))) {
 				const aMuted = audioOn([piece], VMixLayers.VMixBedAAudio).some((a) => a.muted === true)
 				const cMuted = audioOn([piece], VMixLayers.VMixBedCAudio).some((a) => a.muted === true)
-				// Wipe: the active bed stays audible at resting volume through the
-				// sting — only the inactive bed is hard-muted. Intro/Outro mute both.
-				const ok = piece.name === 'BG music mute (Wipe)' ? aMuted !== cMuted : aMuted && cMuted
-				expect(ok, `part ${externalId} ${piece.name}`).toBe(true)
+				// Wipe ducks the active bed for the SFX window and hard-mutes the
+				// inactive bed. Intro/Outro mute both.
+				expect(aMuted && cMuted, `part ${externalId} ${piece.name}`).toBe(true)
 			}
 		}
 	})
@@ -1037,14 +1036,11 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		expect(getWipeSfxStartMs(vmixStudioConfig, 'wipes/wipe_pocasie.mov')).toBe(40)
 	})
 
-	it('keeps the active bed at resting volume through the wipe, then restarts into the hit envelope', () => {
+	it('mutes the active bed through the wipe, then restarts into the hit envelope', () => {
 		const piece = createWipeBackgroundMusicMutePiece(vmixStudioConfig, 'part', 2340, 'wipes/wipe.mov', 'A')
 		const bedAudio = audioOnLayer([piece], VMixLayers.VMixBedAAudio)
-		// Active bed stays AUDIBLE at resting volume through the sting — a real
-		// mute left ~0.5s of dead air before the restart.
-		expect(bedAudio.some((obj) => obj.content.muted === true)).toBe(false)
-		const audible = bedAudio.find((obj) => obj.content.muted === false)
-		expect(audible?.enable).toMatchObject({ start: PREROLL + 400, duration: 2340 - 400 })
+		const ducked = bedAudio.find((obj) => obj.content.muted === true)
+		expect(ducked?.enable).toMatchObject({ start: PREROLL + 400, duration: 2340 - 400 })
 
 		// Inactive bed C is hard-muted open-ended — it must never leak in.
 		const mutedC = audioOnLayer([piece], VMixLayers.VMixBedCAudio).find((obj) => obj.content.muted === true)
@@ -1064,6 +1060,48 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		expect(settle?.content.fade).toBe(1000)
 	})
 
+	it('restart-off keeps the vMix bed position but still applies the wipe duck window', () => {
+		const config: StudioConfig = {
+			...vmixStudioConfig,
+			vmixProgram: { ...vmixStudioConfig.vmixProgram, restartBedsAfterWipe: false },
+		}
+		const piece = createWipeBackgroundMusicMutePiece(config, 'part', 2340, 'wipes/wipe.mov', 'A')
+		expect(objectsOf([piece]).some((obj) => obj.layer === VMixLayers.VMixBedA)).toBe(false)
+		const bedAudio = audioOnLayer([piece], VMixLayers.VMixBedAAudio)
+		expect(bedAudio.some((obj) => obj.content.volume === 100)).toBe(false)
+		const duckWindow = bedAudio.find((obj) => obj.content.volume === 70)
+		expect(duckWindow?.content.muted).toBe(true)
+		expect(duckWindow?.enable).toMatchObject({ start: PREROLL + 400, duration: 2340 - 400 })
+	})
+
+	it('duck-off removes the vMix wipe volume window but keeps the restart envelope', () => {
+		const config: StudioConfig = {
+			...vmixStudioConfig,
+			vmixProgram: { ...vmixStudioConfig.vmixProgram, duckBedsDuringWipe: false },
+		}
+		const piece = createWipeBackgroundMusicMutePiece(config, 'part', 2340, 'wipes/wipe.mov', 'A')
+		const bedAudio = audioOnLayer([piece], VMixLayers.VMixBedAAudio)
+		expect(bedAudio.some((obj) => (obj.enable as { start?: number }).start === PREROLL + 400)).toBe(false)
+		expect(objectsOf([piece]).some((obj) => obj.layer === VMixLayers.VMixBedA)).toBe(true)
+		expect(bedAudio.some((obj) => obj.content.volume === 100)).toBe(true)
+	})
+
+	it('restart-off plus duck-off leaves the active vMix bed untouched during wipes', () => {
+		const config: StudioConfig = {
+			...vmixStudioConfig,
+			vmixProgram: {
+				...vmixStudioConfig.vmixProgram,
+				restartBedsAfterWipe: false,
+				duckBedsDuringWipe: false,
+			},
+		}
+		const piece = createWipeBackgroundMusicMutePiece(config, 'part', 2340, 'wipes/wipe.mov', 'A')
+		expect(audioOnLayer([piece], VMixLayers.VMixBedAAudio)).toEqual([])
+		expect(objectsOf([piece]).some((obj) => obj.layer === VMixLayers.VMixBedA)).toBe(false)
+		// The inactive bed is still hard-muted so a leaked bed cannot double up.
+		expect(audioOnLayer([piece], VMixLayers.VMixBedCAudio).some((obj) => obj.content.muted === true)).toBe(true)
+	})
+
 	it('fires the bed-A seek-0 restart once — on the one-shot hit piece, never on the re-armed start piece', () => {
 		const restartKeys = (piece: IBlueprintPiece | undefined) =>
 			objectsOf(piece ? [piece] : [])
@@ -1077,12 +1115,10 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 
 	it('restarts the active C bed after a wipe inside Šport', () => {
 		const piece = createWipeBackgroundMusicMutePiece(vmixStudioConfig, 'part', 2000, 'wipes/wipe_sport.mov', 'C')
-		// wipe_sport SFX starts on frame 1 — active C stays audible at resting
-		// volume for the full window, A is hard-muted for the whole part.
+		// wipe_sport SFX starts on frame 1 — active C is muted for the full
+		// window, A is hard-muted for the whole part.
 		const mutedC = audioOnLayer([piece], VMixLayers.VMixBedCAudio).find((obj) => obj.content.muted === true)
-		expect(mutedC).toBeUndefined()
-		const audibleC = audioOnLayer([piece], VMixLayers.VMixBedCAudio).find((obj) => obj.content.muted === false)
-		expect(audibleC?.enable).toMatchObject({ start: PREROLL, duration: 2000 })
+		expect(mutedC?.enable).toMatchObject({ start: PREROLL, duration: 2000 })
 		const mutedA = audioOnLayer([piece], VMixLayers.VMixBedAAudio).find((obj) => obj.content.muted === true)
 		expect(mutedA?.enable).toMatchObject({ start: 0 })
 		// Only the active C bed un-mutes into the envelope; A stays muted.
@@ -1093,19 +1129,18 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 
 	it('shifts the generated wipe duck window by the vMix stinger preview lead', () => {
 		// Through finalizeHypercomposedPart the stinger fires LEAD ms after Take —
-		// the resting-volume window must start at LEAD + file offset and end at
-		// stinger end.
+		// the duck window must start at LEAD + file offset and end at stinger end.
 		const mutePiece = generateSmokeRundown()
 			.flatMap((p) => p.pieces)
 			.find((piece) => piece.name === 'BG music mute (Wipe)')
 		expect(mutePiece).toBeDefined()
-		const audible = objectsOf(mutePiece ? [mutePiece] : []).find(
+		const ducked = objectsOf(mutePiece ? [mutePiece] : []).find(
 			(obj) =>
-				obj.layer === VMixLayers.VMixBedAAudio && (obj.content as TSR.TimelineContentVMixAudio).muted === false
+				obj.layer === VMixLayers.VMixBedAAudio && (obj.content as TSR.TimelineContentVMixAudio).muted === true
 		)
 		// wipe.mov: 40ms lead + 400ms file offset; window ends at stinger end
 		// (2500ms wipe + 40ms lead), not at wipe end.
-		expect(audible?.enable).toMatchObject({
+		expect(ducked?.enable).toMatchObject({
 			start: PREROLL + VMIX_STINGER_PREVIEW_LEAD_MS + 400,
 			duration: 2500 + VMIX_STINGER_PREVIEW_LEAD_MS - (VMIX_STINGER_PREVIEW_LEAD_MS + 400),
 		})

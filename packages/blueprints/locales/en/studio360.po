@@ -143,6 +143,9 @@ msgstr ""
 msgid "Device"
 msgstr ""
 
+msgid "Duck beds during wipes"
+msgstr ""
+
 msgid ""
 "Folder used to verify editor ingest paths. Prefer the same path as CasparCG "
 "media folder. Package Manager will not write or delete files here. Use "
@@ -156,6 +159,11 @@ msgid "Headline SFX volume"
 msgstr ""
 
 msgid "Here in validateConfig you can add check for e.g. Atem/VMix"
+msgstr ""
+
+msgid ""
+"Hold the active kolíska bed down while the wipe SFX plays. Off = the bed "
+"keeps its current level underneath the wipe."
 msgstr ""
 
 msgid "Host Ip"
@@ -275,6 +283,14 @@ msgid ""
 "EnableVideoInput). Look A/B camera layers PLAY route://N from this channel. "
 "caspar.config needs ≥5 channels or PLAY/LOADBG on this index returns 400. "
 "Unused on vMix studios (vMix owns the camera)."
+msgstr ""
+
+msgid "Restart beds after wipes"
+msgstr ""
+
+msgid ""
+"Rewind the active kolíska bed to 0 and replay its hit envelope when a wipe "
+"ends. Off = the loop keeps playing from its current position."
 msgstr ""
 
 msgid "Sisyfos Sources"

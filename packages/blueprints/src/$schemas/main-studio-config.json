@@ -367,6 +367,18 @@
 					"maximum": 100,
 					"default": 70
 				},
+				"restartBedsAfterWipe": {
+					"type": "boolean",
+					"ui:title": "Restart beds after wipes",
+					"ui:description": "Rewind the active kolíska bed to 0 and replay its hit envelope when a wipe ends. Off = the loop keeps playing from its current position.",
+					"default": true
+				},
+				"duckBedsDuringWipe": {
+					"type": "boolean",
+					"ui:title": "Duck beds during wipes",
+					"ui:description": "Hold the active kolíska bed down while the wipe SFX plays. Off = the bed keeps its current level underneath the wipe.",
+					"default": true
+				},
 				"bedHitVolume": {
 					"type": "integer",
 					"ui:title": "Bed hit volume (0–100)",
@@ -398,6 +410,7 @@
 				},
 				"wipeSfxStartMs": {
 					"type": "object",
+					"title": "WipeSfxStartMs",
 					"ui:title": "Wipe SFX start offsets (ms)",
 					"ui:description": "Offset (ms from stinger start) where each wipe's audio SFX actually begins — beds stay live until then and mute only for the SFX window.",
 					"properties": {

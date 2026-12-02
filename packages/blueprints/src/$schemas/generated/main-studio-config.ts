@@ -139,6 +139,8 @@ export interface VmixProgramConfig {
 	bedCInput: number
 	stingerCutPointMs?: number
 	bedVolume?: number
+	restartBedsAfterWipe?: boolean
+	duckBedsDuringWipe?: boolean
 	bedHitVolume?: number
 	bedRampUpMs?: number
 	bedHitHoldMs?: number
@@ -148,9 +150,6 @@ export interface VmixProgramConfig {
 	micRampDelayMs?: number
 	micRampMs?: number
 }
-/**
- * Offset (ms from stinger start) where each wipe's audio SFX actually begins — beds stay live until then and mute only for the SFX window.
- */
 export interface WipeSfxStartMs {
 	wipe?: number
 	wipe_sjv?: number

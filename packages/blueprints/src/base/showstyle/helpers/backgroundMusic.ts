@@ -126,6 +126,16 @@ export function getVmixBedVolume(config: StudioConfig): number {
 	return 70
 }
 
+/** Whether wipes rewind the active bed to 0 at the sting end — studio `vmixProgram.restartBedsAfterWipe` (default true). */
+export function restartBedsAfterWipe(config: StudioConfig): boolean {
+	return config.vmixProgram?.restartBedsAfterWipe !== false
+}
+
+/** Whether wipes hold the active bed down while the sting SFX plays — studio `vmixProgram.duckBedsDuringWipe` (default true). */
+export function duckBedsDuringWipe(config: StudioConfig): boolean {
+	return config.vmixProgram?.duckBedsDuringWipe !== false
+}
+
 /** Loud volume a vMix bed ramps up to right after each reset — `vmixProgram.bedHitVolume` (0–100, default 100). */
 export function getVmixBedHitVolume(config: StudioConfig): number {
 	const raw = config.vmixProgram?.bedHitVolume
@@ -570,15 +580,43 @@ export function createBackgroundMusicHitPiece(config: StudioConfig): IBlueprintP
 	})
 }
 
+/** Brief EMPTY pulse that makes Caspar re-PLAY the bed at 0 when wipe ducking is off but restart is on. */
+const CASPAR_BED_RESTART_EMPTY_MS = 40
+
+function createCasparWipeBedTimelineObjects(
+	activeBed: VmixBed,
+	enable: TimelineBlueprintExt['enable'] | undefined,
+	restoreAtMs: number,
+	duck: boolean,
+	restart: boolean
+): TimelineBlueprintExt<TSR.TimelineContentCCGMedia>[] {
+	if (!enable || (!duck && !restart)) return []
+	if (restart) {
+		let restartEnable = enable
+		if (!duck) {
+			const start = Math.max(0, restoreAtMs - CASPAR_BED_RESTART_EMPTY_MS)
+			restartEnable = { start, duration: restoreAtMs - start }
+		}
+		return createDualChannelAudioBedTimelineObjects('EMPTY', {
+			priority: 2,
+			enable: restartEnable,
+		})
+	}
+	return createDualChannelAudioBedTimelineObjects(activeBed === 'C' ? BG_MUSIC_C_FILE : BG_MUSIC_A_FILE, {
+		volume: 0,
+		priority: 2,
+		enable,
+	})
+}
+
 /**
  * Mute LED+PGM kolíska beds (A and C) while an overlay owns the soundtrack.
  * Priority 2 beats the C-bed (1) and the first-Take A-bed (0).
  *
  * Outro mute is OutOnRundownEnd so beds stay quiet after the jingle (no restart).
  * Intro mute is WithinPart so the first DoubleBox reveal can bring audio back.
- * Wipe mute EMPTYs the bed layers for the sting window: when it ends, the
- * media diff (EMPTY → bed file) re-PLAYs the bed from position 0 — the bed
- * restarts from the beginning on unmute, not resumes mid-loop.
+ * Wipe ducking/restarting is controlled by `vmixProgram.duckBedsDuringWipe` and
+ * `vmixProgram.restartBedsAfterWipe`.
  */
 export function createBackgroundMusicMutePiece(
 	config: StudioConfig,
@@ -607,14 +645,17 @@ export function createBackgroundMusicMutePiece(
 			? { start: label === 'Wipe' ? prerollMs + sfxStartMs : 0, duration: muteWindowMs }
 			: undefined
 	const restoreAtMs = prerollMs + (durationMs ?? 0)
-	// Seek-0 restart + hit envelope only make sense when the bed actually muted —
-	// an SFX offset that swallows the wipe must not restart a bed that kept playing.
-	const restartBeds = label === 'Wipe' && muteWindowMs > 0
+	// An SFX offset that swallows the wipe leaves no behavior window at all.
+	const wipeWindowActive = label === 'Wipe' && muteWindowMs > 0
+	const restartAfterWipe = wipeWindowActive && restartBedsAfterWipe(config)
+	const duckDuringWipe = wipeWindowActive && duckBedsDuringWipe(config)
 	// vMix beds restart via a seek-0 INPUT object at the unmute instant — the piece
 	// needs a tail covering the seek + the hit→fade-down envelope objects.
 	// Caspar restarts via the EMPTY→bed media diff, no tail needed.
 	const restartTailMs =
-		restartBeds && !casparOwnsMusicBeds(config) ? getVmixBedRampUpMs(config) + getVmixBedHitHoldMs(config) + 300 : 0
+		restartAfterWipe && !casparOwnsMusicBeds(config)
+			? getVmixBedRampUpMs(config) + getVmixBedHitHoldMs(config) + 300
+			: 0
 	const pieceDurationMs =
 		durationMs !== undefined && !persistAfterPart
 			? label === 'Wipe'
@@ -645,15 +686,13 @@ export function createBackgroundMusicMutePiece(
 			ignoreAudioFormat: true,
 			timelineObjects: casparOwnsMusicBeds(config)
 				? label === 'Wipe'
-					? // A wipe shorter than its SFX offset has no mute window — emit
-						// nothing rather than an unbounded EMPTY that kills the bed for
-						// the whole part.
-						timelineEnable
-						? createDualChannelAudioBedTimelineObjects('EMPTY', {
-								priority: 2,
-								enable: timelineEnable,
-							})
-						: []
+					? createCasparWipeBedTimelineObjects(
+							activeBed,
+							timelineEnable,
+							restoreAtMs,
+							duckDuringWipe,
+							restartAfterWipe
+						)
 					: createDualChannelAudioBedTimelineObjects(BG_MUSIC_A_FILE, {
 							volume: 0,
 							priority: 2,
@@ -664,13 +703,12 @@ export function createBackgroundMusicMutePiece(
 							.filter(() => hasVmixBeds(config))
 							.flatMap((bed) => [
 								// Intro/Outro: undefined enable = open-ended mute on both beds.
-								// Wipe: the ACTIVE bed stays audible at resting volume through the
-								// sting — the seek-0 restart below rewinds it after the wipe ends
-								// (a real mute left half a second of dead air). The INACTIVE bed
+								// Wipe: with ducking enabled the ACTIVE bed is muted for the SFX
+								// window; with ducking disabled no object pins it. The INACTIVE bed
 								// is hard-muted open-ended so a leaked bed can never double up.
-								// Wipe without a positive mute window: emit nothing (an unbounded
-								// object would fight the bed pieces for the whole part).
-								...(label !== 'Wipe' || vmixMuteEnable !== undefined
+								// Wipe without a positive mute window: emit nothing.
+								...(label !== 'Wipe' ||
+								(vmixMuteEnable !== undefined && (bed !== activeBed || duckDuringWipe))
 									? [
 											vmixBedAudioObject(
 												bed,
@@ -681,7 +719,7 @@ export function createBackgroundMusicMutePiece(
 													: (vmixMuteEnable ?? { start: 0 }),
 												2,
 												{
-													muted: label !== 'Wipe' || bed !== activeBed,
+													muted: true,
 													volume: getVmixBedVolume(config),
 												}
 											),
@@ -695,7 +733,7 @@ export function createBackgroundMusicMutePiece(
 								// Only the ACTIVE bed restarts: Restart/PLAY on a muted input
 								// can re-route its audio out-of-band (vMix AudioAuto) while
 								// TSR's cached state still says muted — the bed resurrects.
-								...(restartBeds && bed === activeBed
+								...(restartAfterWipe && bed === activeBed
 									? [
 											literal<TimelineBlueprintExt<TSR.TimelineContentVMixInput>>({
 												id: '',
@@ -714,7 +752,7 @@ export function createBackgroundMusicMutePiece(
 									: []),
 								// Only the active bed un-mutes into the hit→fade-down envelope;
 								// the inactive bed's own muted object resumes underneath.
-								...(restartBeds && bed === activeBed
+								...(restartAfterWipe && bed === activeBed
 									? vmixBedRestartEnvelope(config, bed, restoreAtMs, 2)
 									: []),
 							]),
@@ -746,8 +784,9 @@ export function createOutroBackgroundMusicMutePiece(
 
 /**
  * Duck kolíska beds for the wipe SFX window (`wipe_sport` / themed stings):
- * the active bed keeps playing at resting volume and rewinds via seek-0 +
- * hit envelope at the wipe's end; the inactive bed stays hard-muted.
+ * the active bed is muted when `duckBedsDuringWipe` is on and rewinds via
+ * seek-0 + hit envelope at the wipe's end when `restartBedsAfterWipe` is on;
+ * the inactive bed stays hard-muted.
  * `sfxDelayMs` is the delay before the sting's audio starts beyond the file's
  * own SFX offset — vMix stingers fire `VMIX_STINGER_PREVIEW_LEAD_MS` after
  * Take, so their SFX lands that much later.
