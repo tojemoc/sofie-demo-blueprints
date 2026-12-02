@@ -530,6 +530,10 @@ describe('pgmLook look-kind channels + route', () => {
 
 	it('headlines carry a dormant hold piece; onSetAsNext arms it only when the next part is the intro', async () => {
 		const exportData = loadSmokeRundownExport()
+		const headline3 = exportData.pieces.find((piece) => piece.id === 'part-headlines-3-headline3-1-headline')
+		if (headline3) {
+			headline3.payload.sourceDuration = 8123
+		}
 		const context = mockSegmentContext()
 		const lookSlots = createLookSlotSequence()
 		const headlines = generateParts(
@@ -588,6 +592,7 @@ describe('pgmLook look-kind channels + route', () => {
 			playing: true,
 			noStarttime: true,
 			loop: false,
+			length: 8123,
 		})
 		expect(holdMedia?.content).not.toHaveProperty('seek')
 		expect(holdMedia?.priority).toBe(2)
@@ -1903,7 +1908,7 @@ describe('pgmLook look-kind channels + route', () => {
 		const intermediate = convertIngestData(mockIngestContext, ingest)
 		const generated = generateParts(mockSegmentContext(), intermediate, undefined, createLookSlotSequence())
 		const sportFirst = generated.parts.find((part) =>
-			part.pieces.some((piece) => piece.name === 'BG music C (Šport)')
+			part.pieces.some((piece) => piece.name === 'BG music C' || piece.name === 'BG music C (Šport)')
 		)
 		expect(sportFirst).toBeDefined()
 		if (!sportFirst) return
@@ -1960,7 +1965,9 @@ describe('pgmLook look-kind channels + route', () => {
 		)
 		expect(l3dEmpty?.enable).toEqual({ start: 0, duration: Math.max(wipeDurationMs, objectTimeMs) })
 
-		const sportMusic = sportFirst.pieces.find((piece) => piece.name === 'BG music C (Šport)')
+		const sportMusic = sportFirst.pieces.find(
+			(piece) => piece.name === 'BG music C' || piece.name === 'BG music C (Šport)'
+		)
 		expect(sportMusic).toBeDefined()
 		expect(
 			(sportMusic?.content.timelineObjects ?? []).every((obj) =>
