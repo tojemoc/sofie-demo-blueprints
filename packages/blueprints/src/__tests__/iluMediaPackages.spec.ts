@@ -211,6 +211,7 @@ describe('gfx/headline ILU expectedPackages', () => {
 						iluFile,
 						iluPrerendered: true,
 						source: 'Reuters',
+						sourceDuration: 4321,
 					},
 				},
 			],
@@ -231,11 +232,31 @@ describe('gfx/headline ILU expectedPackages', () => {
 			file: 'clips/foo',
 			// Hold last frame when the clip is shorter than the part — never CLEAR to blank.
 			loop: false,
+			length: 4321,
 			mixer: {
 				fill: { x: 0, y: 0, xScale: 1, yScale: 1 },
 			},
 		})
 		expect(piece?.expectedPackages?.[0]?.layers).toEqual([CasparCGLayers.CasparCGIluPlayer])
+	})
+
+	it('does not use editorial ILU duration as media length without a source probe', () => {
+		const result = parseGraphicsFromObjects(hybridCasparConfig, [
+			{
+				id: 'headline-no-probe',
+				objectType: ObjectType.Graphic,
+				clipName: 'gfx/headline',
+				objectTime: 0,
+				duration: 5000,
+				isAdlib: false,
+				attributes: { iluFile: 'clips/foo.mp4' },
+			},
+		])
+
+		const media = result.pieces[0]?.content.timelineObjects?.find(
+			(obj) => obj.layer === CasparCGLayers.CasparCGIluPlayer
+		)
+		expect(media?.content).not.toHaveProperty('length')
 	})
 
 	it('honours iluPrerendered/bypass false as cropped headline ILU slot (not fullscreen)', () => {

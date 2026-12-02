@@ -587,6 +587,7 @@ describe('pgmLook look-kind channels + route', () => {
 			file: 'clips/HEADLINE3',
 			playing: true,
 			noStarttime: true,
+			loop: false,
 		})
 		expect(holdMedia?.content).not.toHaveProperty('seek')
 		expect(holdMedia?.priority).toBe(2)

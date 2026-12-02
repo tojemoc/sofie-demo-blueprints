@@ -2810,14 +2810,16 @@ export async function armLastHeadlineHoldForNext(
 				content.file !== 'EMPTY'
 			)
 		})
-	const iluContent = iluEntry?.obj.content as { file?: string; mixer?: object } | undefined
+	const iluContent = iluEntry?.obj.content as { file?: string; mixer?: object; length?: number } | undefined
 
 	// The held frame must release during the intro, not ride it whole —
 	// a postroll sized to the intro's expectedDuration outlived the intro on
 	// air (early takes) and flashed the headline into the MOD cam shot.
 	const holdIntoIntroMs = LAST_HEADLINE_HOLD_INTO_INTRO_MS
 	const targetObjects =
-		nextIsIntro && iluContent?.file ? [createLastHeadlineHoldMediaObject(iluContent.file, iluContent.mixer)] : []
+		nextIsIntro && iluContent?.file
+			? [createLastHeadlineHoldMediaObject(iluContent.file, iluContent.mixer, iluContent.length)]
+			: []
 	const existingObjects = holdInstance.piece.content?.timelineObjects ?? []
 	if (
 		existingObjects.length === 0 &&
