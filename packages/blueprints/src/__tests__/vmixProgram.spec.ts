@@ -1093,10 +1093,10 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		expect(duckWindow?.enable).toMatchObject({ start: PREROLL + 400, duration: 2340 - 400 })
 	})
 
-	it('duck-off removes the vMix wipe volume window but keeps the restart envelope', () => {
+	it('legacy duck-off without a mute key keeps the bed audible but keeps the restart envelope', () => {
 		const config: StudioConfig = {
 			...vmixStudioConfig,
-			vmixProgram: { ...vmixStudioConfig.vmixProgram, duckBedsDuringWipe: false, muteBedsDuringWipe: false },
+			vmixProgram: { ...vmixStudioConfig.vmixProgram, duckBedsDuringWipe: false },
 		}
 		const piece = createWipeBackgroundMusicMutePiece(config, 'part', 2340, 'wipes/wipe.mov', 'A')
 		const bedAudio = audioOnLayer([piece], VMixLayers.VMixBedAAudio)
@@ -1120,7 +1120,7 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 	it('duck-off plus mute-on silences by Audio toggle without touching volume', () => {
 		const config: StudioConfig = {
 			...vmixStudioConfig,
-			vmixProgram: { ...vmixStudioConfig.vmixProgram, duckBedsDuringWipe: false },
+			vmixProgram: { ...vmixStudioConfig.vmixProgram, duckBedsDuringWipe: false, muteBedsDuringWipe: true },
 		}
 		const piece = createWipeBackgroundMusicMutePiece(config, 'part', 2340, 'wipes/wipe.mov', 'A')
 		const muteWindow = audioOnLayer([piece], VMixLayers.VMixBedAAudio).find(

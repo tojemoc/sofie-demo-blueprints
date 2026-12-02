@@ -136,9 +136,9 @@ export function duckBedsDuringWipe(config: StudioConfig): boolean {
 	return config.vmixProgram?.duckBedsDuringWipe !== false
 }
 
-/** Whether wipes toggle the active vMix bed Audio button off during the sting SFX — studio `vmixProgram.muteBedsDuringWipe` (default true). */
+/** Whether wipes toggle the active vMix bed Audio button off during the sting SFX — explicit `vmixProgram.muteBedsDuringWipe`, or legacy Duck behavior when absent. */
 export function muteBedsDuringWipe(config: StudioConfig): boolean {
-	return config.vmixProgram?.muteBedsDuringWipe !== false
+	return config.vmixProgram?.muteBedsDuringWipe ?? duckBedsDuringWipe(config)
 }
 
 /** Loud volume a vMix bed ramps up to right after each reset — `vmixProgram.bedHitVolume` (0–100, default 100). */
