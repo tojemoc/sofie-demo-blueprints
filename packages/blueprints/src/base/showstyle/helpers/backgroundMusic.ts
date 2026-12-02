@@ -102,8 +102,9 @@ export function declaredVmixBedForIngestSegment(segment: {
 			if (type !== BG_MUSIC_PIECE_OBJECT_TYPE) continue
 			const attrs = piece?.attributes as { fileName?: unknown } | undefined
 			const fileName =
-				(typeof attrs?.fileName === 'string' && attrs.fileName) ||
-				(typeof piece?.clipName === 'string' ? piece.clipName : undefined)
+				(typeof attrs?.fileName === 'string' && attrs.fileName.trim()) ||
+				(typeof piece?.clipName === 'string' && piece.clipName.trim()) ||
+				''
 			if (!fileName) continue
 			bed = bgMusicBedForFileName(fileName) ?? bed
 			break

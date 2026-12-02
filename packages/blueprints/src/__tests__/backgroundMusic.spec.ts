@@ -9,6 +9,7 @@ import {
 	bgMusicDeclarationForObjects,
 	createBackgroundMusicBedPiece,
 	createWipeBackgroundMusicMutePiece,
+	declaredVmixBedForIngestSegment,
 	duckAudioBedPieceDuringWipe,
 	getVmixActiveBedForGeneration,
 	isSportSegmentName,
@@ -236,6 +237,25 @@ describe('bg-music piece declarations', () => {
 		] as unknown as SomeObject[]
 		expect(bgMusicDeclarationForObjects(objects)).toEqual({ fileName: 'loops/bg_music_c.wav', bed: 'C' })
 		expect(bgMusicDeclarationForObjects([])).toBeUndefined()
+	})
+
+	it('trims raw ingest names, falls back to clipName, and ignores blank declarations', () => {
+		const segmentWithPieces = (pieces: Array<Record<string, unknown>>) => ({ parts: [{ payload: { pieces } }] })
+		expect(
+			declaredVmixBedForIngestSegment(
+				segmentWithPieces([
+					{ objectType: 'bg-music', attributes: { fileName: '  ' }, clipName: ' loops/bg_music_c.wav ' },
+				])
+			)
+		).toBe('C')
+		expect(
+			declaredVmixBedForIngestSegment(
+				segmentWithPieces([
+					{ objectType: 'bg-music', attributes: { fileName: 'loops/bg_music_c.wav' } },
+					{ objectType: 'bg-music', attributes: { fileName: '  ' }, clipName: '  ' },
+				])
+			)
+		).toBe('C')
 	})
 
 	it('emits a vMix switch piece: declared bed restarts, other bed is muted', () => {
