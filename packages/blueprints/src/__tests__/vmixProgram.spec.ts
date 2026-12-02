@@ -1190,9 +1190,10 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 			const intermediate = convertIngestData(mockIngestContext, ingest)
 			return generateParts(ctx, intermediate, undefined, seq).parts
 		}
-		// Šport generated before the lower-ranked story: first-seen ordering
-		// would wrongly resolve C for the story — rank order must give it A.
+		// Šport generated before the lower-ranked headline/story: first-seen
+		// ordering would wrongly resolve C for the story — rank order must give it A.
 		generate('seg-sport', 8)
+		generate('seg-headlines', 0)
 		expect(bedLayersWithHitEnvelope(generate('seg-tema-1', 2).flatMap((p) => p.pieces))).toEqual(
 			new Set([VMixLayers.VMixBedAAudio])
 		)
