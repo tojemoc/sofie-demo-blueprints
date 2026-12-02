@@ -37,6 +37,7 @@ import {
 	createBackgroundMusicBedPiece,
 	createSportBackgroundMusicPiece,
 	duckAudioBedPieceDuringWipe,
+	duckBedsDuringWipe,
 	getWipeSfxStartMs,
 	isPocasieSegmentName,
 	isSjvSegmentName,
@@ -708,7 +709,7 @@ export function generateParts(
 		if (!bedPiece) continue
 		// Duck under the part's entrance wipe — same shape as the sport fallback below.
 		const wipe = findWipeVideoObject(rawPart?.objects ?? [])
-		if (wipe) {
+		if (wipe && duckBedsDuringWipe(studioConfig)) {
 			const rawWipeFile =
 				(typeof wipe.attributes?.fileName === 'string' && wipe.attributes.fileName.trim()) ||
 				(typeof wipe.clipName === 'string' && wipe.clipName.trim()) ||
@@ -749,7 +750,7 @@ export function generateParts(
 		// Duck from the SFX start (not Take — keeps the bed under the wipe's silent head),
 		// restore at sting end so the bed is back when the wipe CLEARs.
 		const wipe = findWipeVideoObject(entranceRaw?.objects ?? [])
-		if (wipe) {
+		if (wipe && duckBedsDuringWipe(studioConfig)) {
 			const rawWipeFile =
 				(typeof wipe.attributes?.fileName === 'string' && wipe.attributes.fileName.trim()) ||
 				(typeof wipe.clipName === 'string' && wipe.clipName.trim()) ||

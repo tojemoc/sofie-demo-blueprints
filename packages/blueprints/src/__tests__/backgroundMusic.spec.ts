@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { PieceLifespan, TSR } from '@sofie-automation/blueprints-integration'
 
 import {
+	BG_MUSIC_C_FILE,
 	bgMusicBedForFileName,
 	bgMusicDeclarationForObjects,
 	createBackgroundMusicBedPiece,
@@ -103,6 +104,51 @@ describe('koliska bed envelope', () => {
 			// EMPTY (not volume 0) — the media diff back to the bed file re-PLAYs it from 0.
 			expect((tl.content as TSR.TimelineContentCCGMedia).file).toBe('EMPTY')
 			expect(tl.priority).toBe(2)
+		}
+	})
+
+	it('restart-off ducks Caspar beds with volume 0 on the same file so the loop continues', () => {
+		const config: StudioConfig = {
+			...hybridCasparConfig,
+			vmixProgram: { ...hybridCasparConfig.vmixProgram, restartBedsAfterWipe: false },
+		}
+		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe', 'C')
+		const preroll = hybridCasparConfig.casparcgLatency
+		const timelines = piece.content?.timelineObjects ?? []
+		expect(timelines).toHaveLength(2)
+		for (const tl of timelines) {
+			const content = tl.content as TSR.TimelineContentCCGMedia
+			expect(content.file).toBe(BG_MUSIC_C_FILE)
+			expect(content.mixer?.volume).toBe(0)
+			expect(tl.enable).toEqual({ start: preroll + 400, duration: 2500 - 400 })
+		}
+	})
+
+	it('restart-off plus duck-off emits no Caspar wipe bed objects', () => {
+		const config: StudioConfig = {
+			...hybridCasparConfig,
+			vmixProgram: {
+				...hybridCasparConfig.vmixProgram,
+				restartBedsAfterWipe: false,
+				duckBedsDuringWipe: false,
+			},
+		}
+		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe')
+		expect(piece.content?.timelineObjects ?? []).toEqual([])
+	})
+
+	it('duck-off still uses a brief EMPTY pulse when Caspar bed restart remains on', () => {
+		const config: StudioConfig = {
+			...hybridCasparConfig,
+			vmixProgram: { ...hybridCasparConfig.vmixProgram, duckBedsDuringWipe: false },
+		}
+		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe')
+		const preroll = hybridCasparConfig.casparcgLatency
+		const timelines = piece.content?.timelineObjects ?? []
+		expect(timelines).toHaveLength(2)
+		for (const tl of timelines) {
+			expect((tl.content as TSR.TimelineContentCCGMedia).file).toBe('EMPTY')
+			expect(tl.enable).toEqual({ start: preroll + 2500 - 40, duration: 40 })
 		}
 	})
 
