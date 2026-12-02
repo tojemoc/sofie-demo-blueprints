@@ -93,11 +93,6 @@ export enum SourceLayer {
 	 */
 	LookAudioReset = 'look_audio_reset',
 	/**
-	 * Hidden first-Take kolíska hit — dedicated layer so a wiped first Take's
-	 * `AudioBed` mute piece cannot prune it at the same start.
-	 */
-	BgMusicHit = 'bg_music_hit',
-	/**
 	 * Hidden one-shot bed transients (headline SFX, intro/wipe/outro mutes) —
 	 * dedicated layer so the `AudioBed` bed-state infinites can never prune
 	 * them at the same start.
@@ -153,7 +148,6 @@ export function getOutputLayerForSourceLayer(layer: SourceLayer): OutputLayer {
 		case SourceLayer.CountupHold:
 		case SourceLayer.LookIdlePreview:
 		case SourceLayer.LookAudioReset:
-		case SourceLayer.BgMusicHit:
 		case SourceLayer.BgMusicFx:
 		case SourceLayer.VmixMicRamp:
 			return OutputLayer.Aux

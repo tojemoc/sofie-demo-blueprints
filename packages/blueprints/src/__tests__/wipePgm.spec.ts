@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { IBlueprintPieceType, PieceLifespan, TSR } from '@sofie-automation/blueprints-integration'
 
 import { SourceLayer } from '../base/showstyle/applyconfig/layers.js'
 import { PartProps, PartType, VOProps, VTProps } from '../base/showstyle/definitions/index.js'
+import {
+	resetVmixBedGenerationForTests,
+	setVmixActiveBedForGeneration,
+} from '../base/showstyle/helpers/backgroundMusic.js'
 import { normalizeLayeredVideoFileName, resolveWipeAirCutMs } from '../base/showstyle/helpers/clips.js'
 import { LOOK_B_LAYERS, LOOK_HARD_CUT_OVERLAP_MS } from '../base/showstyle/helpers/pgmLook.js'
 import { generateLayeredVideoPart } from '../base/showstyle/part-adapters/layeredVideo.js'
@@ -67,6 +71,10 @@ function withWipeOnSyn(exportData: ReturnType<typeof loadSmokeRundownExport>, sy
 
 describe('wipe piece type → PGM route / overlay', () => {
 	const exportData = loadSmokeRundownExport()
+
+	beforeEach(() => {
+		resetVmixBedGenerationForTests()
+	})
 
 	it('Full SYN wipe plays on PGM EffectsPlayer; route://4 hard-cuts at wipe cut point', () => {
 		const { ingest, synExternalId } = withWipeOnSyn(exportData)
@@ -454,6 +462,9 @@ describe('wipe piece type → PGM route / overlay', () => {
 			},
 		}
 
+		const rundownId = mockSegmentContext().rundownId
+		setVmixActiveBedForGeneration(rundownId, 'seg-headlines', 'HEADLINES', 0, 'A')
+		setVmixActiveBedForGeneration(rundownId, 'seg-tema-1', 'TÉMA', 1)
 		const { ingest, synExternalId } = withWipeOnSyn(exportData)
 		const segment = convertIngestData(mockIngestContext, ingest)
 		const synPart = segment.parts.find((part) => part.payload.externalId === synExternalId)

@@ -24,11 +24,6 @@ import { getAbResolverConfiguration } from './getAbResolverConfiguration.js'
 import { getAdlibItem } from './getAdlibItem.js'
 import { getSegment } from './getSegment.js'
 import { getShowStyleVariantId } from './getShowStyleVariantId.js'
-import {
-	BG_MUSIC_A_START_EXTERNAL_ID,
-	createBackgroundMusicHitPiece,
-	createBackgroundMusicStartPiece,
-} from './helpers/backgroundMusic.js'
 import { isOutroVideoFile } from './helpers/clips.js'
 import { parseConfig, ShowStyleConfig } from './helpers/config.js'
 import { COUNTUP_HOLD_EXTERNAL_ID_SUFFIX, createCountupHoldPiece } from './helpers/countupReveal.js'
@@ -119,19 +114,6 @@ export const baseManifest: Omit<ShowStyleBlueprintManifest<ShowStyleConfig>, 'bl
 		if (playoutState.getKey('countupPaused')) {
 			await ensureCountupHoldPiece(context, nextPartInstance, config)
 		}
-		// First Take starts the kolíska A-bed (every Take in rehearsal too — the
-		// bed is part of the show being rehearsed). Flag drives the onSetAsNext
-		// arming so the bed survives auto-next transitions the same way the
-		// recording piece does. The hit envelope is a one-shot piece gated on the
-		// flag — the re-armed start piece must stay constant or it replays the
-		// ramp on every Take.
-		const bgMusicAlreadyStarted = playoutState.getKey('bgMusicAStarted')
-		await ensureBgMusicAStartPiece(context, nextPartInstance, config)
-		if (!bgMusicAlreadyStarted && nextPartInstance) {
-			const hitPiece = createBackgroundMusicHitPiece(config)
-			if (hitPiece) await context.insertPiece('next', hitPiece)
-		}
-		playoutState.setKey('bgMusicAStarted', true)
 		if (config.visionMixer.type !== VisionMixerDevice.VMix || context.isRehearsal) return
 		await ensureVmixRecordingPiece(context, nextPartInstance)
 		playoutState.setKey('vmixRecordingStarted', true)
@@ -189,9 +171,6 @@ export const baseManifest: Omit<ShowStyleBlueprintManifest<ShowStyleConfig>, 'bl
 			// intro — only that headline holds its last frame; re-nexts disarm.
 			await armLastHeadlineHoldForNext(context)
 		}
-		if (playoutState.getKey('bgMusicAStarted') && nextPartInstance) {
-			await ensureBgMusicAStartPiece(context, nextPartInstance, config)
-		}
 		if (config.visionMixer.type !== VisionMixerDevice.VMix) return
 		if (!playoutState.getKey('vmixRecordingStarted')) return
 		if (!nextPartInstance || nextPartInstance.rehearsal) return
@@ -207,8 +186,6 @@ export const baseManifest: Omit<ShowStyleBlueprintManifest<ShowStyleConfig>, 'bl
 
 interface SpravyPlayoutState {
 	vmixRecordingStarted?: boolean
-	/** First Take happened — kolíska A-bed is running; arm every nexted part. */
-	bgMusicAStarted?: boolean
 	/** Latched by `manuallySelected` onSetAsNext — pauses `assets/countup` for the rest of the show. */
 	countupPaused?: boolean
 	/** Underlying Part id of the last auto-selected natural next — a manual selection differing from it breaks order. */
@@ -231,37 +208,6 @@ async function ensureCountupHoldPiece(
 	const nextPieces = await context.getPieceInstances('next')
 	if (nextPieces.some((instance) => instance.piece.externalId?.endsWith(COUNTUP_HOLD_EXTERNAL_ID_SUFFIX))) return
 	await context.insertPiece('next', createCountupHoldPiece(context, partInstance.part.externalId, studioConfig))
-}
-
-/**
- * Insert the kolíska A-bed start piece into 'next' unless it already carries
- * one. Shared by `onTake` (first Take starts the bed) and `onSetAsNext`
- * (keeps the bed alive across auto-nexts where `onTake` never runs).
- */
-async function ensureBgMusicAStartPiece(
-	context: Pick<IOnSetAsNextContext, 'getPieceInstances' | 'insertPiece'> & ICommonContext,
-	partInstance: IBlueprintPartInstance | undefined,
-	studioConfig: StudioConfig
-): Promise<void> {
-	if (!partInstance) return
-	const nextPieces = await context.getPieceInstances('next')
-	const currentPieces = await context.getPieceInstances('current')
-	const isAudioBed = (instance: IBlueprintPieceInstance): boolean =>
-		instance.piece.sourceLayerId === (SourceLayer.AudioBed as string)
-	// 'next' already carrying an audioBed piece owns the bed slot. 'current'
-	// blocks only on a *different* bed piece — the Šport-C swap lives on the
-	// sport entrance part and may not surface in 'next', and re-arming would
-	// let the dynamically-inserted copy prune it back to bed A. The A piece
-	// itself in 'current' is the normal transition case and must re-arm, or
-	// the bed dies with the part.
-	if (
-		nextPieces.some(isAudioBed) ||
-		currentPieces.some(
-			(instance) => isAudioBed(instance) && instance.piece.externalId !== BG_MUSIC_A_START_EXTERNAL_ID
-		)
-	)
-		return
-	await context.insertPiece('next', createBackgroundMusicStartPiece(context, studioConfig))
 }
 
 /**

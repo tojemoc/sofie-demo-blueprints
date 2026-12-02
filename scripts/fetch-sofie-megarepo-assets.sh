@@ -32,15 +32,15 @@ FILES=(
 )
 
 # Single pin — fail closed (no older REFS fallback). Bump SHA + checksums together.
-# Pinned smoke rundown is the Rundown Editor export synced with assets/Export rundown.json
+# Pinned smoke rundown uses the Rundown Editor export shape
 # (part-headlines-* / part-tema-*-* / seg-tema-* IDs; blueprints specs assert these).
-PINNED_SOFIE_ASSETS_REF="02258259ad1a5a45630f9a7eb4cc0e8a000ff0d7" # smoke export synced with Export rundown.json
+PINNED_SOFIE_ASSETS_REF="a8392636b22d66db1a6799d9f5eea6e0d7b97d4c" # current megarepo main with explicit smoke bg-music pieces
 
 # filename → expected sha256 (of the pinned commit's assets/)
 declare -A EXPECTED_SHA256=(
-	[spravy-v3-smoke-rundown.json]=7111d62747aa18333cf90c92720ab8999740ac8150e2261a03a80cd76a35c859
-	[sofie-rundown-editor-piece-types.json]=44d3eadfdf3d149605e188374d4ba7021ceebb32c0b7f215965162133b295b2f
-	[sofie-rundown-editor-part-types.json]=cca3fd7677c0c2906dc98503e2fa4d12651428e5c4218054a1c41e56955d78e8
+	[spravy-v3-smoke-rundown.json]=aa81a179c9bcb926284f8decfde1ac6961daa0ba1430f090dfea440f3307bfee
+	[sofie-rundown-editor-piece-types.json]=092b4a3e5458d43ed8994bddf3f6e21c3e57661c5b56c4e5d979bad31f129c89
+	[sofie-rundown-editor-part-types.json]=aa5d44c7008cb44387949249c7650b0b8531f84387204d272a39f5512e75eb67
 	[sofie-rundown-editor-segment-types.json]=56f68da340a1029f4c31a1f69b6594e5d440f1e7223528cd2ce9dbaa8c1aaf7b
 )
 

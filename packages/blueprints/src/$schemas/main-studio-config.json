@@ -376,7 +376,13 @@
 				"duckBedsDuringWipe": {
 					"type": "boolean",
 					"ui:title": "Duck beds during wipes",
-					"ui:description": "Hold the active kolíska bed down while the wipe SFX plays. Off = the bed keeps its current level underneath the wipe.",
+					"ui:description": "Drop the active kolíska bed volume while the wipe SFX plays. Off = the bed keeps its current level underneath the wipe.",
+					"default": true
+				},
+				"muteBedsDuringWipe": {
+					"type": "boolean",
+					"ui:title": "Mute beds during wipes",
+					"ui:description": "Toggle the active kolíska bed's vMix Audio button off while the wipe SFX plays. Off = Audio stays green. When this key is absent from an older config, the Duck beds setting applies. The bed is untouched only when Duck beds and Restart beds are also off; Restart beds being on rewinds the bed and applies the hit envelope.",
 					"default": true
 				},
 				"bedHitVolume": {

@@ -143,6 +143,11 @@ msgstr ""
 msgid "Device"
 msgstr ""
 
+msgid ""
+"Drop the active kolíska bed volume while the wipe SFX plays. Off = the bed "
+"keeps its current level underneath the wipe."
+msgstr ""
+
 msgid "Duck beds during wipes"
 msgstr ""
 
@@ -159,11 +164,6 @@ msgid "Headline SFX volume"
 msgstr ""
 
 msgid "Here in validateConfig you can add check for e.g. Atem/VMix"
-msgstr ""
-
-msgid ""
-"Hold the active kolíska bed down while the wipe SFX plays. Off = the bed "
-"keeps its current level underneath the wipe."
 msgstr ""
 
 msgid "Host Ip"
@@ -224,6 +224,9 @@ msgid "Mic ramp delay (ms)"
 msgstr ""
 
 msgid "Moderator mic input"
+msgstr ""
+
+msgid "Mute beds during wipes"
 msgstr ""
 
 msgid ""
@@ -309,6 +312,14 @@ msgid ""
 "Time from the stinger PROGRAM command to the vMix stinger's program cut, "
 "measured on the studio (~960 ms). Drives the outgoing off-air point for "
 "wiped Takes."
+msgstr ""
+
+msgid ""
+"Toggle the active kolíska bed's vMix Audio button off while the wipe SFX "
+"plays. Off = Audio stays green. When this key is absent from an older "
+"config, the Duck beds setting applies. The bed is untouched only when Duck "
+"beds and Restart beds are also off; Restart beds being on rewinds the bed "
+"and applies the hit envelope."
 msgstr ""
 
 msgid "Vision Mixer Device"
