@@ -374,11 +374,21 @@ function resolveIluVolume(object: GraphicObjectBase): number {
  */
 export const HEADLINE_ILU_SLIDE_OUT_MS = 600
 
+function positiveDurationMs(value: unknown): number | undefined {
+	const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : Number.NaN
+	return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : undefined
+}
+
+export function resolveIluMediaLengthMs(object: GraphicObjectBase): number | undefined {
+	return positiveDurationMs(object.attributes.sourceDuration)
+}
+
 function createHeadlineIluMediaTimelineObject(
 	iluFile: string,
 	mode: 'slot' | 'fullscreen',
 	isAdlib?: boolean,
-	volume: number = DEFAULT_ILU_VOLUME
+	volume: number = DEFAULT_ILU_VOLUME,
+	lengthMs?: number
 ): TimelineBlueprintExt<TSR.TimelineContentCCGMedia> {
 	const fill = mode === 'fullscreen' ? HEADLINE_ILU_FULLSCREEN_FILL : HEADLINE_ILU_SLOT_FILL
 	return literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
@@ -404,6 +414,7 @@ function createHeadlineIluMediaTimelineObject(
 			},
 			// Hold last frame when the clip is shorter than the part — never CLEAR to blank.
 			loop: false,
+			...(lengthMs !== undefined ? { length: lengthMs } : {}),
 			mixer: {
 				fill,
 				volume,
@@ -426,7 +437,15 @@ function getHeadlineIluMediaObject(
 	}
 
 	const mode = useHeadlineIluPrerendered(object) ? 'fullscreen' : 'slot'
-	return [createHeadlineIluMediaTimelineObject(iluFile, mode, isAdlib, resolveIluVolume(object))]
+	return [
+		createHeadlineIluMediaTimelineObject(
+			iluFile,
+			mode,
+			isAdlib,
+			resolveIluVolume(object),
+			resolveIluMediaLengthMs(object)
+		),
+	]
 }
 
 /**
@@ -476,7 +495,8 @@ export function createLastHeadlineHoldPiece(partExternalId: string, freezeAtMs: 
  */
 export function createLastHeadlineHoldMediaObject(
 	casparFile: string,
-	mixer?: object
+	mixer?: object,
+	lengthMs?: number
 ): TimelineBlueprintExt<TSR.TimelineContentCCGMedia> {
 	return literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
 		id: '',
@@ -489,6 +509,8 @@ export function createLastHeadlineHoldMediaObject(
 			file: casparFile,
 			playing: true,
 			noStarttime: true,
+			loop: false,
+			...(lengthMs !== undefined ? { length: lengthMs } : {}),
 			...(mixer ? { mixer } : {}),
 		},
 	})
@@ -497,7 +519,8 @@ export function createLastHeadlineHoldMediaObject(
 function createDoubleboxIluMediaTimelineObject(
 	iluFile: string,
 	isAdlib?: boolean,
-	volume: number = DEFAULT_ILU_VOLUME
+	volume: number = DEFAULT_ILU_VOLUME,
+	lengthMs?: number
 ): TimelineBlueprintExt<TSR.TimelineContentCCGMedia> {
 	return literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
 		id: '',
@@ -512,6 +535,7 @@ function createDoubleboxIluMediaTimelineObject(
 			file: toCasparPlayPath(iluFile),
 			// Hold last frame when the clip is shorter than the part — never CLEAR to blank.
 			loop: false,
+			...(lengthMs !== undefined ? { length: lengthMs } : {}),
 			mixer: {
 				crop: { ...PGM_DOUBLEBOX_ILU_CROP },
 				fill: { ...PGM_DOUBLEBOX_ILU_FILL },
@@ -529,7 +553,14 @@ function getDoubleboxIluMediaObject(
 	if (!iluFile || !isDoubleboxIlu(object)) {
 		return []
 	}
-	return [createDoubleboxIluMediaTimelineObject(iluFile, isAdlib, resolveIluVolume(object))]
+	return [
+		createDoubleboxIluMediaTimelineObject(
+			iluFile,
+			isAdlib,
+			resolveIluVolume(object),
+			resolveIluMediaLengthMs(object)
+		),
+	]
 }
 
 function getIluZaverTimelineObjects(
@@ -552,6 +583,7 @@ function getIluZaverTimelineObjects(
 		volume: resolveIluVolume(object),
 		opacity: 1,
 	}
+	const iluLengthMs = resolveIluMediaLengthMs(object)
 	return [
 		literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
 			id: '',
@@ -563,6 +595,7 @@ function getIluZaverTimelineObjects(
 				type: TSR.TimelineContentTypeCasparCg.MEDIA,
 				file: toCasparPlayPath(iluFile),
 				loop: false,
+				...(iluLengthMs !== undefined ? { length: iluLengthMs } : {}),
 				mixer: { ...iluMixer },
 			},
 		}),

@@ -121,6 +121,7 @@ export type GraphicObjectAttributes = {
 	fileName?: string
 	/** Caspar mixer volume 0–1 for ILU MEDIA (default 0.5 in blueprints). */
 	volume?: number
+	sourceDuration?: number
 }
 /*
 Note that we are not using the interfaces defined in Sofie,

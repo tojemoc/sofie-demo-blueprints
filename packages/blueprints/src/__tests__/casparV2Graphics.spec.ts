@@ -358,7 +358,7 @@ describe('casparV2Graphics', () => {
 				objectTime: 0,
 				duration: 19000,
 				isAdlib: false,
-				attributes: { iluFile: 'clips/ILU AVIZO SAKOVA.mp4' },
+				attributes: { iluFile: 'clips/ILU AVIZO SAKOVA.mp4', sourceDuration: 12340 },
 			},
 		]).pieces[0]
 
@@ -367,6 +367,7 @@ describe('casparV2Graphics', () => {
 		// Duration must not end the piece early — hold until Take / OutOnRundownEnd.
 		expect(piece?.enable).toEqual({ start: 0 })
 		expect(piece?.content.timelineObjects?.[0]?.layer).toBe(CasparCGLayers.CasparCGIluPlayer)
+		expect(piece?.content.timelineObjects?.[0]?.content).toMatchObject({ loop: false, length: 12340 })
 	})
 
 	it('does not PLAY assets/countup from baseline (starts on first DoubleBox Take)', () => {
