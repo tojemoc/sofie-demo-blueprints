@@ -367,24 +367,6 @@
 					"maximum": 100,
 					"default": 70
 				},
-				"restartBedsAfterWipe": {
-					"type": "boolean",
-					"ui:title": "Restart beds after wipes",
-					"ui:description": "Rewind the active kolíska bed to 0 and replay its hit envelope when a wipe ends. Off = the loop keeps playing from its current position.",
-					"default": true
-				},
-				"duckBedsDuringWipe": {
-					"type": "boolean",
-					"ui:title": "Duck beds during wipes",
-					"ui:description": "Drop the active kolíska bed volume while the wipe SFX plays. Off = the bed keeps its current level underneath the wipe.",
-					"default": true
-				},
-				"muteBedsDuringWipe": {
-					"type": "boolean",
-					"ui:title": "Mute beds during wipes",
-					"ui:description": "Toggle the active kolíska bed's vMix Audio button off while the wipe SFX plays. Off = Audio stays green. When this key is absent from an older config, the Duck beds setting applies. The bed is untouched only when Duck beds and Restart beds are also off; Restart beds being on rewinds the bed and applies the hit envelope.",
-					"default": true
-				},
 				"bedHitVolume": {
 					"type": "integer",
 					"ui:title": "Bed hit volume (0–100)",
@@ -413,43 +395,6 @@
 					"ui:description": "vMix SetVolumeFade length for the fade from Bed hit volume down to Bed volume.",
 					"minimum": 0,
 					"default": 1000
-				},
-				"wipeSfxStartMs": {
-					"type": "object",
-					"title": "WipeSfxStartMs",
-					"ui:title": "Wipe SFX start offsets (ms)",
-					"ui:description": "Offset (ms from stinger start) where each wipe's audio SFX actually begins — beds stay live until then and mute only for the SFX window.",
-					"properties": {
-						"wipe": {
-							"type": "integer",
-							"ui:title": "wipe.mov",
-							"ui:description": "wipe.mov SFX starts around frame 10/11.",
-							"minimum": 0,
-							"default": 400
-						},
-						"wipe_sjv": {
-							"type": "integer",
-							"ui:title": "wipe_sjv.mov",
-							"ui:description": "wipe_sjv.mov SFX starts on the second frame.",
-							"minimum": 0,
-							"default": 40
-						},
-						"wipe_sport": {
-							"type": "integer",
-							"ui:title": "wipe_sport.mov",
-							"ui:description": "wipe_sport.mov SFX starts on the first frame.",
-							"minimum": 0,
-							"default": 0
-						},
-						"wipe_pocasie": {
-							"type": "integer",
-							"ui:title": "wipe_pocasie.mov",
-							"ui:description": "wipe_pocasie.mov SFX starts on the second frame.",
-							"minimum": 0,
-							"default": 40
-						}
-					},
-					"additionalProperties": false
 				},
 				"micInput": {
 					"type": "integer",

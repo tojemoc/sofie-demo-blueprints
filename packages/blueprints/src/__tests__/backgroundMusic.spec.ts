@@ -8,9 +8,7 @@ import {
 	bgMusicBedForFileName,
 	bgMusicDeclarationForObjects,
 	createBackgroundMusicBedPiece,
-	createWipeBackgroundMusicMutePiece,
 	declaredVmixBedForIngestSegment,
-	duckAudioBedPieceDuringWipe,
 	getVmixActiveBedForGeneration,
 	isSportSegmentName,
 	isZaverSegmentName,
@@ -103,103 +101,11 @@ describe('koliska bed envelope', () => {
 		expect(KOLISKA_HIT_DURATION_MS).toBe(2000)
 	})
 
-	it('mutes LED+PGM beds for the wipe SFX window, then EMPTY→bed diff restarts it from 0', () => {
-		const piece = createWipeBackgroundMusicMutePiece(hybridCasparConfig, 'part-sport-1', 2500, 'wipes/wipe', 'A')
-		expect(piece.name).toBe('BG music mute (Wipe)')
-		const preroll = hybridCasparConfig.casparcgLatency
-		// Piece duration includes preroll so Sofie does not truncate the Take-relative mute.
-		expect(piece.enable).toEqual({ start: 0, duration: preroll + 2500 })
-		expect(piece.lifespan).toBe(PieceLifespan.WithinPart)
-		expect(piece.prerollDuration).toBe(preroll)
-		// `wipe.mov` SFX starts ~400 ms in — the bed stays live under the silent head.
-		const sfxOffsetMs = 400
-		const timelines = piece.content?.timelineObjects ?? []
-		expect(timelines.map((tl) => tl.layer)).toEqual([
-			CasparCGLayers.CasparCGAudioBed,
-			CasparCGLayers.CasparCGAudioBedPgm,
-		])
-		for (const tl of timelines) {
-			// Take-relative: object start offsets piece preroll so mute covers the sting tail.
-			expect(tl.enable).toEqual({ start: preroll + sfxOffsetMs, duration: 2500 - sfxOffsetMs })
-			// EMPTY (not volume 0) — the media diff back to the bed file re-PLAYs it from 0.
-			expect((tl.content as TSR.TimelineContentCCGMedia).file).toBe('EMPTY')
-			expect(tl.priority).toBe(2)
-		}
-	})
-
-	it('restart-off ducks Caspar beds with volume 0 on the same file so the loop continues', () => {
-		const config: StudioConfig = {
-			...hybridCasparConfig,
-			vmixProgram: { ...hybridCasparConfig.vmixProgram, restartBedsAfterWipe: false },
-		}
-		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe', 'C')
-		const preroll = hybridCasparConfig.casparcgLatency
-		const timelines = piece.content?.timelineObjects ?? []
-		expect(timelines).toHaveLength(2)
-		for (const tl of timelines) {
-			const content = tl.content as TSR.TimelineContentCCGMedia
-			expect(content.file).toBe(BG_MUSIC_C_FILE)
-			expect(content.mixer?.volume).toBe(0)
-			expect(tl.enable).toEqual({ start: preroll + 400, duration: 2500 - 400 })
-		}
-	})
-
-	it('restart/duck/mute-off emits no Caspar wipe bed objects', () => {
-		const config: StudioConfig = {
-			...hybridCasparConfig,
-			vmixProgram: {
-				...hybridCasparConfig.vmixProgram,
-				restartBedsAfterWipe: false,
-				duckBedsDuringWipe: false,
-				muteBedsDuringWipe: false,
-			},
-		}
-		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe', 'C')
-		expect(piece.content?.timelineObjects ?? []).toEqual([])
-	})
-
-	it('duck/mute-off still uses a brief EMPTY pulse when Caspar bed restart remains on', () => {
-		const config: StudioConfig = {
-			...hybridCasparConfig,
-			vmixProgram: { ...hybridCasparConfig.vmixProgram, duckBedsDuringWipe: false, muteBedsDuringWipe: false },
-		}
-		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe', 'C')
-		const preroll = hybridCasparConfig.casparcgLatency
-		const timelines = piece.content?.timelineObjects ?? []
-		expect(timelines).toHaveLength(2)
-		for (const tl of timelines) {
-			expect((tl.content as TSR.TimelineContentCCGMedia).file).toBe('EMPTY')
-			expect(tl.enable).toEqual({ start: preroll + 2500 - 40, duration: 40 })
-		}
-	})
-
 	it('detects ZAVER+AVIZO segment names', () => {
 		expect(isZaverSegmentName('ZÁVER + AVIZO')).toBe(true)
 		expect(isZaverSegmentName('Zaver')).toBe(true)
 		expect(isZaverSegmentName('POČASIE')).toBe(false)
 		expect(isZaverSegmentName('Headlines')).toBe(false)
-	})
-
-	it('ducks sport C during wipe then restores the koliska bed volume at wipe CLEAR', () => {
-		const piece = createRequiredBedPiece(
-			mockContext,
-			hybridCasparConfig,
-			BG_MUSIC_C_FILE,
-			'BG music C',
-			'part_bg_music_c'
-		)
-		const wipeMs = 2500
-		duckAudioBedPieceDuringWipe(piece, wipeMs, 0)
-		for (const tl of piece.content?.timelineObjects ?? []) {
-			const keyframes =
-				(tl as { keyframes?: Array<{ enable?: { start?: number }; content?: unknown }> }).keyframes ?? []
-			const muteKf = keyframes.find((kf) => kf.enable?.start === 0)
-			const restoreKf = keyframes.find((kf) => kf.enable?.start === wipeMs)
-			expect((muteKf?.content as { mixer?: { volume?: number } })?.mixer?.volume).toBe(0)
-			// Koliska duck at 2s is before wipe end — restore must not jump back to hit volume.
-			expect((restoreKf?.content as { mixer?: { volume?: number } })?.mixer?.volume).toBe(KOLISKA_BED_VOLUME)
-			expect(keyframes.some((kf) => kf.enable?.start === KOLISKA_HIT_DURATION_MS)).toBe(false)
-		}
 	})
 })
 

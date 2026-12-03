@@ -500,26 +500,6 @@ describe('wipe piece type → PGM route / overlay', () => {
 			mediaObj?.keyframes?.some((kf) => (kf.content as { mixer?: { volume?: number } })?.mixer?.volume === 0)
 		).toBe(true)
 
-		// Kolíska beds must mute for the sting (bg_music_c under wipe_sport).
-		const bgMute = result.pieces.find((piece) => piece.name === 'BG music mute (Wipe)')
-		expect(bgMute).toBeDefined()
-		const mutePreroll = configWithPlayback.casparcgLatency
-		expect(bgMute?.enable).toEqual({ start: 0, duration: mutePreroll + 2500 })
-		expect(bgMute?.prerollDuration).toBe(mutePreroll)
-		// EMPTY (not volume 0) — the EMPTY→bed media diff re-PLAYs the bed from
-		// the start when the mute window ends. `wipes/wipe` SFX starts ~400 ms in,
-		// so the bed stays live under the silent head and mutes only for the sting tail.
-		const sfxOffsetMs = 400
-		expect(bgMute?.content.timelineObjects?.length ?? 0).toBeGreaterThan(0)
-		expect(
-			(bgMute?.content.timelineObjects ?? []).every(
-				(obj) =>
-					!Array.isArray(obj.enable) &&
-					obj.enable.start === mutePreroll + sfxOffsetMs &&
-					obj.enable.duration === 2500 - sfxOffsetMs &&
-					(obj.content as TSR.TimelineContentCCGMedia).file === 'EMPTY'
-			)
-		).toBe(true)
 	})
 
 	it('hard-cut PGM route pieces use only casparcgLatency (no look/wipe preroll)', () => {
