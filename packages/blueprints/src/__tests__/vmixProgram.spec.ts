@@ -1042,6 +1042,33 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		expect(getVmixActiveBedForGeneration('spravy-v3-smoke')).toBe('C')
 	})
 
+	it('emits no bed objects on wiped takes when nothing is declared', () => {
+		resetVmixBedGenerationForTests()
+		const exportData = loadSmokeRundownExport()
+		// Strip every bg-music declaration — with no declared bed and the wipe
+		// attenuation gone, no bed input/audio object may appear anywhere.
+		exportData.pieces = exportData.pieces.filter((piece) => piece.pieceType !== 'bg-music')
+		const ctx = vmixContext()
+		const seq = createLookSlotSequence()
+		const parts = generateParts(
+			ctx,
+			convertIngestData(mockIngestContext, smokeExportToIngestSegment(exportData, 'seg-tema-1')),
+			undefined,
+			seq
+		).parts
+		const bedLayers = new Set<string>([
+			VMixLayers.VMixBedA,
+			VMixLayers.VMixBedAAudio,
+			VMixLayers.VMixBedC,
+			VMixLayers.VMixBedCAudio,
+		])
+		const bedObjects = parts
+			.flatMap((part) => part.pieces)
+			.flatMap((piece) => piece.content.timelineObjects ?? [])
+			.filter((obj) => bedLayers.has(String(obj.layer)))
+		expect(bedObjects).toEqual([])
+	})
+
 	it('does not infer bed C for Počasie when Šport never declared it', () => {
 		resetVmixBedGenerationForTests()
 		const exportData = loadSmokeRundownExport()
