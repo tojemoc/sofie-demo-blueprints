@@ -411,20 +411,6 @@ describe('vMix studio beds + DoubleBox background (smoke rundown)', () => {
 			.filter((obj) => obj.layer === layer)
 			.map((obj) => obj.content as TSR.TimelineContentVMixAudio)
 
-	it('intro, outro and wiped Takes mute the vMix beds that must not play', () => {
-		const muting = parts.filter(({ pieces }) => pieces.some((piece) => piece.name.startsWith('BG music mute')))
-		expect(muting.length).toBeGreaterThan(0)
-		for (const { externalId, pieces } of muting) {
-			for (const piece of pieces.filter((p) => p.name.startsWith('BG music mute'))) {
-				const aMuted = audioOn([piece], VMixLayers.VMixBedAAudio).some((a) => a.muted === true)
-				const cMuted = audioOn([piece], VMixLayers.VMixBedCAudio).some((a) => a.muted === true)
-				// Wipe ducks the active bed for the SFX window and hard-mutes the
-				// inactive bed. Intro/Outro mute both.
-				expect(aMuted && cMuted, `part ${externalId} ${piece.name}`).toBe(true)
-			}
-		}
-	})
-
 	it('Šport swaps the vMix bed from A to C', () => {
 		// Smoke carries a `bg-music` bg_music_c piece on the first Šport part —
 		// the declared switch (name `BG music C`; fallback name is `BG music C (Šport)`).

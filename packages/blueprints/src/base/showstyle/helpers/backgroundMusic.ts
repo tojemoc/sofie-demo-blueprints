@@ -22,8 +22,6 @@ export const BG_MUSIC_C_FILE = 'loops/bg_music_c'
 export const BG_MUSIC_PIECE_OBJECT_TYPE = 'bg-music'
 
 /** Koliska: louder sting at the start of each bed, then duck to underscore over 2s. */
-export const KOLISKA_HIT_DURATION_MS = 2000
-export const KOLISKA_HIT_VOLUME = 1
 export const KOLISKA_BED_VOLUME = 0.45
 
 /** vMix studios play the kolíska beds on vMix inputs (`vmixProgram.bedAInput` / `bedCInput`) — Caspar stays silent. */
@@ -32,22 +30,6 @@ export function casparOwnsMusicBeds(config: StudioConfig): boolean {
 }
 
 /** Kolíska hit-then-duck mixer keyframes for the Caspar audio beds (Caspar-PGM path only). */
-function koliskaMixerKeyframes(): NonNullable<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>['keyframes']> {
-	return [
-		{
-			id: '',
-			enable: { start: KOLISKA_HIT_DURATION_MS },
-			content: {
-				deviceType: TSR.DeviceType.CASPARCG,
-				type: TSR.TimelineContentTypeCasparCg.MEDIA,
-				mixer: {
-					volume: KOLISKA_BED_VOLUME,
-				},
-			},
-		},
-	]
-}
-
 export type VmixBed = 'A' | 'C'
 
 /** Map a `bg-music` piece file (`loops/bg_music_a.wav` / `bg_music_c`) to its vMix bed input. */
@@ -127,39 +109,11 @@ export function getVmixBedVolume(config: StudioConfig): number {
 	return 70
 }
 
-/** Loud volume a vMix bed ramps up to right after each reset — `vmixProgram.bedHitVolume` (0–100, default 100). */
-export function getVmixBedHitVolume(config: StudioConfig): number {
-	const raw = config.vmixProgram?.bedHitVolume
-	if (typeof raw === 'number' && Number.isFinite(raw)) {
-		return Math.min(100, Math.max(0, Math.round(raw)))
-	}
-	return 100
-}
-
-/** SetVolumeFade length for the ramp up to hit volume — `vmixProgram.bedRampUpMs` (default 0 = starts at hit volume, no fade-up). */
-export function getVmixBedRampUpMs(config: StudioConfig): number {
-	const raw = config.vmixProgram?.bedRampUpMs
-	return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 0
-}
-
-/** Hold at hit volume before fading down — `vmixProgram.bedHitHoldMs` (default 1000). */
-export function getVmixBedHitHoldMs(config: StudioConfig): number {
-	const raw = config.vmixProgram?.bedHitHoldMs
-	return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 1000
-}
-
-/** SetVolumeFade length for the hit → bed-volume fade — `vmixProgram.bedRampDownMs` (default 1000). */
-export function getVmixBedRampDownMs(config: StudioConfig): number {
-	const raw = config.vmixProgram?.bedRampDownMs
-	return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 1000
-}
-
 /** INPUT `playing:true` object for a vMix kolíska bed input. `restart` is a per-part truthy key — RESTART_INPUT fires on value change, restarting the track at its opening. */
 function vmixBedPlayObject(
 	bed: VmixBed,
 	enable: TimelineBlueprintExt['enable'],
-	priority: number,
-	restart?: string
+	priority: number
 ): TimelineBlueprintExt<TSR.TimelineContentVMixInput> {
 	return literal<TimelineBlueprintExt<TSR.TimelineContentVMixInput>>({
 		id: '',
@@ -171,7 +125,6 @@ function vmixBedPlayObject(
 			type: TSR.TimelineContentTypeVMix.INPUT,
 			playing: true,
 			loop: true,
-			...(restart ? { restart } : {}),
 		},
 	})
 }
@@ -206,29 +159,6 @@ function vmixBedAudioObject(
  * `bedHitHoldMs`, then fade down to `bedVolume` over `bedRampDownMs`.
  * Called on every bed (re)start — first Take, wipe unmute, A/C swap.
  */
-function vmixBedRestartEnvelope(
-	config: StudioConfig,
-	bed: VmixBed,
-	startMs: number,
-	priority: number
-): TimelineBlueprintExt<TSR.TimelineContentVMixAudio>[] {
-	const rampUpMs = getVmixBedRampUpMs(config)
-	const holdMs = getVmixBedHitHoldMs(config)
-	return [
-		vmixBedAudioObject(bed, { start: startMs, duration: rampUpMs + holdMs }, priority, {
-			muted: false,
-			volume: getVmixBedHitVolume(config),
-			fade: rampUpMs,
-		}),
-		// muted must be explicit — TSR only emits AUDIO_ON for a defined false.
-		vmixBedAudioObject(bed, { start: startMs + rampUpMs + holdMs }, priority, {
-			muted: false,
-			volume: getVmixBedVolume(config),
-			fade: getVmixBedRampDownMs(config),
-		}),
-	]
-}
-
 /** vMix studios always carry the bed inputs (`vmixProgram.bedAInput` / `bedCInput`); mappings are emitted for every vMix studio. */
 function hasVmixBeds(config: StudioConfig): boolean {
 	return config.visionMixer.type === VisionMixerDevice.VMix
@@ -442,11 +372,9 @@ export function createVmixMicRampDownTimelineObjects(
 }
 
 /**
- * Mute LED+PGM kolíska beds (A and C) while an overlay owns the soundtrack.
- * Priority 2 beats explicit bed pieces (1).
- *
- * Outro mute is OutOnRundownEnd so beds stay quiet after the jingle (no restart).
- * Intro mute is WithinPart so the first DoubleBox reveal can bring audio back.
+ * Mic ramp-down carrier for Intro/Outro overlays. Historically this piece also
+ * muted the kolíska beds — beds are never attenuated anymore, so only the
+ * moderator-mic ramp objects remain (empty on studios without a mic input).
  */
 export function createBackgroundMusicMutePiece(
 	config: StudioConfig,
@@ -456,8 +384,6 @@ export function createBackgroundMusicMutePiece(
 ): IBlueprintPiece {
 	const persistAfterPart = label === 'Outro'
 	const prerollMs = config.casparcgLatency
-	const timelineEnable =
-		durationMs !== undefined && !persistAfterPart && durationMs > 0 ? { start: 0, duration: durationMs } : undefined
 	// Gate on the same predicate as the baseline mic volume-100 object
 	// (`usesVmixProgram` → getVMixProgramBaseline): on a vMix studio without the
 	// program path the baseline never restores the mic, so ramping here would
@@ -476,31 +402,14 @@ export function createBackgroundMusicMutePiece(
 		content: {
 			fileName: BG_MUSIC_A_FILE,
 			ignoreAudioFormat: true,
-			timelineObjects: casparOwnsMusicBeds(config)
-				? createDualChannelAudioBedTimelineObjects(BG_MUSIC_A_FILE, {
-						volume: 0,
-						priority: 2,
-						...(timelineEnable ? { enable: timelineEnable } : {}),
-					})
-				: [
-						...(['A', 'C'] as const)
-							.filter(() => hasVmixBeds(config))
-							.flatMap((bed) => [
-								// Open-ended (Outro) or bounded (Intro) mute on both beds.
-								vmixBedAudioObject(bed, timelineEnable ?? { start: 0 }, 2, {
-									muted: true,
-									volume: getVmixBedVolume(config),
-								}),
-							]),
-						...micRampObjects,
-					],
+			timelineObjects: micRampObjects,
 		},
 		expectedPackages: [],
 		prerollDuration: prerollMs,
 	})
 }
 
-/** Mute music beds during Intro (the overlay carries its own audio). */
+/** Intro mic-ramp piece (see {@link createBackgroundMusicMutePiece}). */
 export function createIntroBackgroundMusicMutePiece(
 	config: StudioConfig,
 	partExternalId: string,
@@ -509,7 +418,7 @@ export function createIntroBackgroundMusicMutePiece(
 	return createBackgroundMusicMutePiece(config, partExternalId, 'Intro', durationMs)
 }
 
-/** Mute A/C beds and any kolíska while Outro.mov plays (overlay owns the soundtrack). */
+/** Outro mic-ramp piece (see {@link createBackgroundMusicMutePiece}). */
 export function createOutroBackgroundMusicMutePiece(
 	config: StudioConfig,
 	partExternalId: string,
@@ -546,18 +455,17 @@ export function createBackgroundMusicBedPiece(
 			fileName: playFile,
 			timelineObjects: casparOwnsMusicBeds(config)
 				? createDualChannelAudioBedTimelineObjects(playFile, {
-						volume: KOLISKA_HIT_VOLUME,
+						volume: KOLISKA_BED_VOLUME,
 						priority: 1,
-						keyframes: koliskaMixerKeyframes(),
 					})
 				: [
 						...(hasVmixBeds(config) && bed
 							? [
-									// Fire RESTART_INPUT once, then yield back to the persistent
-									// object with no restart key.
-									vmixBedPlayObject(bed, { start: 0, duration: 100 }, 2, pieceExternalId),
 									vmixBedPlayObject(bed, { start: 0 }, 1),
-									...vmixBedRestartEnvelope(config, bed, 0, 1),
+									vmixBedAudioObject(bed, { start: 0 }, 1, {
+										muted: false,
+										volume: getVmixBedVolume(config),
+									}),
 									vmixBedAudioObject(otherBed, { start: 0 }, 1, { muted: true }),
 								]
 							: []),

@@ -139,10 +139,6 @@ export interface VmixProgramConfig {
 	bedCInput: number
 	stingerCutPointMs?: number
 	bedVolume?: number
-	bedHitVolume?: number
-	bedRampUpMs?: number
-	bedHitHoldMs?: number
-	bedRampDownMs?: number
 	micInput?: number
 	micRampDelayMs?: number
 	micRampMs?: number
