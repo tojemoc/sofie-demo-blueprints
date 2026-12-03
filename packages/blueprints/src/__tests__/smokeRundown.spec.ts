@@ -223,7 +223,7 @@ describe('spravy-v3-smoke-rundown.json (muster)', () => {
 		})
 	})
 
-	it('normalizes legacy iluFile paths and passes through ingest durations unchanged', () => {
+	it('preserves daily NAS iluFile paths and passes through ingest durations unchanged', () => {
 		const ingest = smokeExportToIngestSegment(exportData, 'seg-headlines')
 		const partPayload = ingest.parts.find((part) => part.externalId === 'part-headlines-1-headline1')?.payload as {
 			duration: number
@@ -235,7 +235,7 @@ describe('spravy-v3-smoke-rundown.json (muster)', () => {
 		for (const piece of partPayload.pieces) {
 			if (piece.objectType === 'headline') {
 				piece.duration = 8
-				piece.attributes.iluFile = 'spravy/spravy-v3-smoke/clips/headline1.mp4'
+				piece.attributes.iluFile = '26_PROJEKTY/016_Spravy_360s/1203/headline1.mp4'
 			}
 			if (piece.objectType === 'l3d-headline') {
 				piece.duration = 8
@@ -247,7 +247,9 @@ describe('spravy-v3-smoke-rundown.json (muster)', () => {
 		const ilu = headline?.objects.find((obj) => obj.clipName === 'gfx/headline')
 		const l3d = headline?.objects.find((obj) => obj.clipName === 'gfx/l3d-headline')
 
-		expect((ilu?.attributes as { iluFile?: string } | undefined)?.iluFile).toBe('clips/headline1.mp4')
+		expect((ilu?.attributes as { iluFile?: string } | undefined)?.iluFile).toBe(
+			'26_PROJEKTY/016_Spravy_360s/1203/headline1.mp4'
+		)
 		expect(ilu?.duration).toBe(8000)
 		expect(l3d?.duration).toBe(8000)
 	})

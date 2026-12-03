@@ -17,7 +17,12 @@ import { CasparCGLayers, SisyfosLayers } from '../../studio/layers.js'
 import { getOutputLayerForSourceLayer, SourceLayer } from '../applyconfig/layers.js'
 import { getAudioObjectOnLayer } from './audio.js'
 import { getPlaybackForceMuteChannels, getWipeForceMuteChannels } from './backgroundMusic.js'
-import { createMediaFileExpectedPackage, isDemoMediaPath, toCasparPlayPath } from './mediaPackages.js'
+import {
+	createMediaFileExpectedPackage,
+	DAILY_CLIP_PATH_PATTERN,
+	isDemoMediaPath,
+	toCasparPlayPath,
+} from './mediaPackages.js'
 import { createVisionMixerObjects } from './visionMixer.js'
 
 export interface ClipProps {
@@ -463,20 +468,22 @@ function layeredVideoLifespan(playLayer: VideoPlayLayer, fileName?: string): Pie
  * media must exist under the Caspar media folder (demo-assets / megarepo).
  */
 export function normalizeLayeredVideoFileName(playLayer: VideoPlayLayer, fileName: string): string {
-	const trimmed = toCasparPlayPath(fileName.trim())
+	const trimmed = fileName.trim().replace(/\\/g, '/')
 	if (!trimmed) {
 		return playLayer === 'wipe' ? DEFAULT_WIPE_FILE : playLayer === 'background' ? DEFAULT_BG_LOOP_FILE : trimmed
 	}
-	// Valid two-level demo paths (clips|loops|wipes|assets/<file>) pass through unchanged.
+	const playPath = toCasparPlayPath(trimmed)
+	// Valid flat persistent paths use the extensionless PLAY form; deep daily paths keep
+	// their source extension so expected packages point at the operator-placed NAS file.
 	if (isDemoMediaPath(trimmed)) {
-		return trimmed
+		return DAILY_CLIP_PATH_PATTERN.test(trimmed) ? trimmed : playPath
 	}
 	// Nested / legacy paths flatten to <playLayer subdir>/<basename> — never pass depth > 2.
-	const basename = trimmed.replace(/^.*[/\\]/, '')
+	const basename = playPath.replace(/^.*[/\\]/, '')
 	if (playLayer === 'wipe') return `wipes/${basename}`
 	if (playLayer === 'background') return `loops/${basename}`
 	if (playLayer === 'effects') return `assets/${basename}`
-	return trimmed
+	return playPath
 }
 
 /** True when a Caspar PLAY path is the weather stinger (`wipes/wipe_pocasie`). */
