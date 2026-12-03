@@ -1080,7 +1080,7 @@ describe('vMix bed envelope, wipe SFX offset and mic ramp', () => {
 		} as unknown as Parameters<typeof getRundown>[1])
 		resetVmixBedGenerationForTests()
 		const ctx = { ...vmixContext(), rundown: generated.rundown }
-		getSegment(ctx as Parameters<typeof getSegment>[0], smokeExportToIngestSegment(exportData, 'seg-weather'))
+		getSegment(ctx, smokeExportToIngestSegment(exportData, 'seg-weather'))
 		expect(getVmixActiveBedForGeneration('spravy-v3-smoke')).toBe('C')
 	})
 

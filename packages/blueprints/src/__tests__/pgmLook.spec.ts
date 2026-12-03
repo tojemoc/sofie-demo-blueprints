@@ -1964,7 +1964,6 @@ describe('pgmLook look-kind channels + route', () => {
 				(obj.content as { file?: string }).file === 'EMPTY'
 		)
 		expect(l3dEmpty?.enable).toEqual({ start: 0, duration: Math.max(wipeDurationMs, objectTimeMs) })
-
 	})
 
 	it('smoke CSV contract: look ping-pong, tema wipe overlay, SJV themed EffectsPlayer', () => {
