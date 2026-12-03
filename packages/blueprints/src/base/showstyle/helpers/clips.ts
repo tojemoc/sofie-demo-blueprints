@@ -467,7 +467,7 @@ export function normalizeLayeredVideoFileName(playLayer: VideoPlayLayer, fileNam
 	if (!trimmed) {
 		return playLayer === 'wipe' ? DEFAULT_WIPE_FILE : playLayer === 'background' ? DEFAULT_BG_LOOP_FILE : trimmed
 	}
-	// Valid two-level demo paths (clips|loops|wipes|assets/<file>) pass through unchanged.
+	// Valid flat persistent and deep daily media paths pass through unchanged.
 	if (isDemoMediaPath(trimmed)) {
 		return trimmed
 	}

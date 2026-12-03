@@ -61,9 +61,12 @@ const hybridCasparConfig: StudioConfig = {
 }
 
 describe('demo media paths', () => {
-	it('builds flat clips/ paths (rundown id ignored)', () => {
+	it('builds flat clips/ paths but preserves valid daily NAS paths', () => {
+		const dailyPath = '26_PROJEKTY/016_Spravy_360s/1203/HEADLINE2.mov'
 		expect(getSpravyClipPath('my-rundown', 'foo.mp4')).toBe('clips/foo.mp4')
 		expect(getSpravyClipPath('my-rundown', 'nested/foo.mp4')).toBe('clips/foo.mp4')
+		expect(getSpravyClipPath('my-rundown', dailyPath)).toBe(dailyPath)
+		expect(getSpravyClipPath('my-rundown', dailyPath.replace(/\//g, '\\'))).toBe(dailyPath)
 	})
 
 	it('recognises flat demo media paths', () => {
@@ -71,6 +74,8 @@ describe('demo media paths', () => {
 		expect(isDemoMediaPath('loops/bg_loop.mov')).toBe(true)
 		expect(isDemoMediaPath('wipes/360_wipe.mov')).toBe(true)
 		expect(isDemoMediaPath('assets/foo.mp4')).toBe(true)
+		expect(isDemoMediaPath('26_PROJEKTY/016_Spravy_360s/1203/HEADLINE2.mov')).toBe(true)
+		expect(isDemoMediaPath('26_PROJEKTY/016_Spravy_360s/1203/nested/HEADLINE2.mov')).toBe(false)
 		expect(isDemoMediaPath('clips/foo/extra.mp4')).toBe(false)
 		expect(isDemoMediaPath('nested/too/deep.mp4')).toBe(false)
 		expect(isSpravyClipPath('clips/foo.mp4')).toBe(true)
@@ -79,6 +84,9 @@ describe('demo media paths', () => {
 
 	it('strips extensions for Caspar PLAY paths', () => {
 		expect(toCasparPlayPath('clips/foo.mp4')).toBe('clips/foo')
+		expect(toCasparPlayPath('26_PROJEKTY/016_Spravy_360s/1203/HEADLINE2.mov')).toBe(
+			'26_PROJEKTY/016_Spravy_360s/1203/HEADLINE2'
+		)
 		expect(toCasparPlayPath('assets/intro_michal')).toBe('assets/intro_michal')
 	})
 
@@ -89,6 +97,9 @@ describe('demo media paths', () => {
 		expect(toPackageManagerPath('assets/intro_michal.mov')).toBe('assets/intro_michal.mov')
 		expect(toPackageManagerPath('clips/HEADLINE1.mov')).toBe('clips/HEADLINE1.mov')
 		expect(toPackageManagerPath('clips/foo.mp4')).toBe('clips/foo.mp4')
+		expect(toPackageManagerPath('26_PROJEKTY/016_Spravy_360s/1203/HEADLINE2.mov')).toBe(
+			'26_PROJEKTY/016_Spravy_360s/1203/HEADLINE2.mov'
+		)
 		// Preserve any explicit extension, including non-Caspar types
 		expect(toPackageManagerPath('assets/legacy.avi')).toBe('assets/legacy.avi')
 		expect(toPackageManagerPath('clips/foo.avi')).toBe('clips/foo.avi')

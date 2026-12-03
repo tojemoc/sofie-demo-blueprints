@@ -20,23 +20,25 @@ export const CASPARCG_PACKAGE_CONTAINER_ID = 'casparcg0'
 export const HTTP_PROXY_PACKAGE_CONTAINER_ID = 'httpProxy0'
 
 /**
- * Demo media path convention on CasparCG / ingest root (two levels only):
- *   clips/<file>.mp4
- *   loops/<file>
- *   wipes/<file>
- *   assets/<file>
+ * Media path convention on CasparCG / ingest root:
+ *   clips/<file>.mp4                    — legacy flat clips
+ *   loops/<file>                        — persistent loops
+ *   wipes/<file>                        — persistent wipes
+ *   assets/<file>                       — persistent assets
+ *   <yy>_PROJEKTY/016_Spravy_360s/<MMDD>/<file> — daily NAS clips
  *
  * VT `fileName` and gfx/headline `iluFile` should use this layout so Package Manager
  * can *verify* files under the ingest / Caspar folders. Those LOCAL_FOLDER accessors
  * are read-only — PM must not copy or delete operator-placed NAS media.
  */
 export const DEMO_MEDIA_PATH_PATTERN = /^(clips|loops|wipes|assets)\/[^/]+$/
+export const DAILY_CLIP_PATH_PATTERN = /^\d{2}_PROJEKTY\/016_Spravy_360s\/\d{4}\/[^/]+$/
 
 /** @deprecated Use DEMO_MEDIA_PATH_PATTERN — kept for older ingest payloads. */
 export const SPRAVY_CLIPS_PATH_PATTERN = /^spravy\/[^/]+\/clips\/.+/
 
 export function isDemoMediaPath(filePath: string): boolean {
-	return DEMO_MEDIA_PATH_PATTERN.test(filePath)
+	return DEMO_MEDIA_PATH_PATTERN.test(filePath) || DAILY_CLIP_PATH_PATTERN.test(filePath)
 }
 
 /** @deprecated Prefer isDemoMediaPath. */
@@ -44,9 +46,13 @@ export function isSpravyClipPath(filePath: string): boolean {
 	return isDemoMediaPath(filePath) || SPRAVY_CLIPS_PATH_PATTERN.test(filePath)
 }
 
-/** Build a flat `clips/<basename>` path (rundown id is unused — shared media tree). */
+/** Preserve valid daily NAS paths; flatten legacy/unknown clip paths to `clips/<basename>`. */
 export function getDemoClipPath(_rundownExternalId: string | undefined, fileName: string): string {
-	const basename = fileName.replace(/^.*[/\\]/, '')
+	const normalized = fileName.replace(/\\/g, '/').replace(/^\/+/, '')
+	if (DAILY_CLIP_PATH_PATTERN.test(normalized)) {
+		return normalized
+	}
+	const basename = normalized.replace(/^.*[/\\]/, '')
 	return `clips/${basename}`
 }
 
