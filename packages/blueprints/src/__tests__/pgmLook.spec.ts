@@ -1964,16 +1964,6 @@ describe('pgmLook look-kind channels + route', () => {
 				(obj.content as { file?: string }).file === 'EMPTY'
 		)
 		expect(l3dEmpty?.enable).toEqual({ start: 0, duration: Math.max(wipeDurationMs, objectTimeMs) })
-
-		const sportMusic = sportFirst.pieces.find(
-			(piece) => piece.name === 'BG music C' || piece.name === 'BG music C (Šport)'
-		)
-		expect(sportMusic).toBeDefined()
-		expect(
-			(sportMusic?.content.timelineObjects ?? []).every((obj) =>
-				(obj.keyframes ?? []).some((kf) => (kf.content as { mixer?: { volume?: number } })?.mixer?.volume === 0)
-			)
-		).toBe(true)
 	})
 
 	it('smoke CSV contract: look ping-pong, tema wipe overlay, SJV themed EffectsPlayer', () => {

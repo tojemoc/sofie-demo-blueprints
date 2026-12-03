@@ -35,9 +35,6 @@ import {
 import {
 	bgMusicDeclarationForObjects,
 	createBackgroundMusicBedPiece,
-	duckAudioBedPieceDuringWipe,
-	duckBedsDuringWipe,
-	getWipeSfxStartMs,
 	isPocasieSegmentName,
 	isSjvSegmentName,
 	isSportSegmentName,
@@ -47,7 +44,7 @@ import {
 	setVmixBedForPartGeneration,
 	VmixBed,
 } from '../helpers/backgroundMusic.js'
-import { normalizeLayeredVideoFileName, partHasOutroOverlay, resolveWipeDurationMs } from '../helpers/clips.js'
+import { partHasOutroOverlay } from '../helpers/clips.js'
 import { parseConfig } from '../helpers/config.js'
 import {
 	appendCountupSustainIfRevealed,
@@ -75,7 +72,6 @@ import {
 	createIdleLookPreviewPiece,
 	createLookAudioResetPiece,
 	delayLedBgLoopZoomToWipeCut,
-	findWipeVideoObject,
 	getLookLayers,
 	getLookSlotSequenceForGeneration,
 	isDoubleBoxLook,
@@ -697,20 +693,6 @@ export function generateParts(
 			`${rawPayload?.externalId ?? 'bg_music'}_bg_music`
 		)
 		if (!bedPiece) continue
-		// Duck under the part's entrance wipe.
-		const wipe = findWipeVideoObject(rawPart?.objects ?? [])
-		if (wipe && duckBedsDuringWipe(studioConfig)) {
-			const rawWipeFile =
-				(typeof wipe.attributes?.fileName === 'string' && wipe.attributes.fileName.trim()) ||
-				(typeof wipe.clipName === 'string' && wipe.clipName.trim()) ||
-				''
-			const wipeFile = rawWipeFile ? normalizeLayeredVideoFileName('wipe', rawWipeFile) : undefined
-			duckAudioBedPieceDuringWipe(
-				bedPiece,
-				resolveWipeDurationMs(wipe.duration, wipeFile),
-				getWipeSfxStartMs(studioConfig, wipeFile)
-			)
-		}
 		parts[i].pieces.push(bedPiece)
 	}
 

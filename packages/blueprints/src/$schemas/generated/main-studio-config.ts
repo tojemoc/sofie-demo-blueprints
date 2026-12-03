@@ -139,23 +139,9 @@ export interface VmixProgramConfig {
 	bedCInput: number
 	stingerCutPointMs?: number
 	bedVolume?: number
-	restartBedsAfterWipe?: boolean
-	duckBedsDuringWipe?: boolean
-	muteBedsDuringWipe?: boolean
-	bedHitVolume?: number
-	bedRampUpMs?: number
-	bedHitHoldMs?: number
-	bedRampDownMs?: number
-	wipeSfxStartMs?: WipeSfxStartMs
 	micInput?: number
 	micRampDelayMs?: number
 	micRampMs?: number
-}
-export interface WipeSfxStartMs {
-	wipe?: number
-	wipe_sjv?: number
-	wipe_sport?: number
-	wipe_pocasie?: number
 }
 /**
  * Mixer volume levels for show SFX (0–1 Caspar mixer scale)

@@ -3,20 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { PieceLifespan, TSR } from '@sofie-automation/blueprints-integration'
 
 import {
-	BG_MUSIC_A_FILE,
-	BG_MUSIC_C_FILE,
 	bgMusicBedForFileName,
 	bgMusicDeclarationForObjects,
 	createBackgroundMusicBedPiece,
-	createWipeBackgroundMusicMutePiece,
 	declaredVmixBedForIngestSegment,
-	duckAudioBedPieceDuringWipe,
 	getVmixActiveBedForGeneration,
 	isSportSegmentName,
 	isZaverSegmentName,
-	KOLISKA_BED_VOLUME,
-	KOLISKA_HIT_DURATION_MS,
-	KOLISKA_HIT_VOLUME,
 	resetVmixBedGenerationForTests,
 	setVmixActiveBedForGeneration,
 	setVmixBedForPartGeneration,
@@ -55,151 +48,11 @@ describe('isSportSegmentName', () => {
 })
 
 describe('koliska bed envelope', () => {
-	it('starts loud then ducks after the hit window on LED and PGM', () => {
-		const piece = createRequiredBedPiece(
-			mockContext,
-			hybridCasparConfig,
-			BG_MUSIC_A_FILE,
-			'BG music A',
-			'part_bg_music_a'
-		)
-		expect(piece.lifespan).toBe(PieceLifespan.OutOnRundownEnd)
-		const timelines = piece.content?.timelineObjects ?? []
-		expect(timelines).toHaveLength(2)
-		expect(timelines.map((tl) => tl.layer)).toEqual([
-			CasparCGLayers.CasparCGAudioBed,
-			CasparCGLayers.CasparCGAudioBedPgm,
-		])
-
-		for (const tl of timelines) {
-			const content = tl.content as TSR.TimelineContentCCGMedia
-			expect(content.mixer?.volume).toBe(KOLISKA_HIT_VOLUME)
-			expect(tl.keyframes?.[0]?.enable).toEqual({ start: KOLISKA_HIT_DURATION_MS })
-			expect((tl.keyframes?.[0]?.content as { mixer?: { volume?: number } }).mixer?.volume).toBe(
-				KOLISKA_BED_VOLUME
-			)
-		}
-	})
-
-	it('does apply koliska keyframes to sport background music', () => {
-		const piece = createRequiredBedPiece(
-			mockContext,
-			hybridCasparConfig,
-			BG_MUSIC_C_FILE,
-			'BG music C',
-			'part_bg_music_c'
-		)
-		expect(piece.content, 'sport background music piece content missing').toBeDefined()
-		const timelines = piece.content?.timelineObjects ?? []
-		expect(timelines).toHaveLength(2)
-		for (const timeline of timelines) {
-			expect((timeline as { keyframes?: unknown[] }).keyframes?.[0]).toMatchObject({
-				enable: { start: KOLISKA_HIT_DURATION_MS },
-			})
-		}
-	})
-
-	it('uses a 2s koliska hit window', () => {
-		expect(KOLISKA_HIT_DURATION_MS).toBe(2000)
-	})
-
-	it('mutes LED+PGM beds for the wipe SFX window, then EMPTY→bed diff restarts it from 0', () => {
-		const piece = createWipeBackgroundMusicMutePiece(hybridCasparConfig, 'part-sport-1', 2500, 'wipes/wipe', 'A')
-		expect(piece.name).toBe('BG music mute (Wipe)')
-		const preroll = hybridCasparConfig.casparcgLatency
-		// Piece duration includes preroll so Sofie does not truncate the Take-relative mute.
-		expect(piece.enable).toEqual({ start: 0, duration: preroll + 2500 })
-		expect(piece.lifespan).toBe(PieceLifespan.WithinPart)
-		expect(piece.prerollDuration).toBe(preroll)
-		// `wipe.mov` SFX starts ~400 ms in — the bed stays live under the silent head.
-		const sfxOffsetMs = 400
-		const timelines = piece.content?.timelineObjects ?? []
-		expect(timelines.map((tl) => tl.layer)).toEqual([
-			CasparCGLayers.CasparCGAudioBed,
-			CasparCGLayers.CasparCGAudioBedPgm,
-		])
-		for (const tl of timelines) {
-			// Take-relative: object start offsets piece preroll so mute covers the sting tail.
-			expect(tl.enable).toEqual({ start: preroll + sfxOffsetMs, duration: 2500 - sfxOffsetMs })
-			// EMPTY (not volume 0) — the media diff back to the bed file re-PLAYs it from 0.
-			expect((tl.content as TSR.TimelineContentCCGMedia).file).toBe('EMPTY')
-			expect(tl.priority).toBe(2)
-		}
-	})
-
-	it('restart-off ducks Caspar beds with volume 0 on the same file so the loop continues', () => {
-		const config: StudioConfig = {
-			...hybridCasparConfig,
-			vmixProgram: { ...hybridCasparConfig.vmixProgram, restartBedsAfterWipe: false },
-		}
-		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe', 'C')
-		const preroll = hybridCasparConfig.casparcgLatency
-		const timelines = piece.content?.timelineObjects ?? []
-		expect(timelines).toHaveLength(2)
-		for (const tl of timelines) {
-			const content = tl.content as TSR.TimelineContentCCGMedia
-			expect(content.file).toBe(BG_MUSIC_C_FILE)
-			expect(content.mixer?.volume).toBe(0)
-			expect(tl.enable).toEqual({ start: preroll + 400, duration: 2500 - 400 })
-		}
-	})
-
-	it('restart/duck/mute-off emits no Caspar wipe bed objects', () => {
-		const config: StudioConfig = {
-			...hybridCasparConfig,
-			vmixProgram: {
-				...hybridCasparConfig.vmixProgram,
-				restartBedsAfterWipe: false,
-				duckBedsDuringWipe: false,
-				muteBedsDuringWipe: false,
-			},
-		}
-		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe', 'C')
-		expect(piece.content?.timelineObjects ?? []).toEqual([])
-	})
-
-	it('duck/mute-off still uses a brief EMPTY pulse when Caspar bed restart remains on', () => {
-		const config: StudioConfig = {
-			...hybridCasparConfig,
-			vmixProgram: { ...hybridCasparConfig.vmixProgram, duckBedsDuringWipe: false, muteBedsDuringWipe: false },
-		}
-		const piece = createWipeBackgroundMusicMutePiece(config, 'part-sport-1', 2500, 'wipes/wipe', 'C')
-		const preroll = hybridCasparConfig.casparcgLatency
-		const timelines = piece.content?.timelineObjects ?? []
-		expect(timelines).toHaveLength(2)
-		for (const tl of timelines) {
-			expect((tl.content as TSR.TimelineContentCCGMedia).file).toBe('EMPTY')
-			expect(tl.enable).toEqual({ start: preroll + 2500 - 40, duration: 40 })
-		}
-	})
-
 	it('detects ZAVER+AVIZO segment names', () => {
 		expect(isZaverSegmentName('ZÁVER + AVIZO')).toBe(true)
 		expect(isZaverSegmentName('Zaver')).toBe(true)
 		expect(isZaverSegmentName('POČASIE')).toBe(false)
 		expect(isZaverSegmentName('Headlines')).toBe(false)
-	})
-
-	it('ducks sport C during wipe then restores the koliska bed volume at wipe CLEAR', () => {
-		const piece = createRequiredBedPiece(
-			mockContext,
-			hybridCasparConfig,
-			BG_MUSIC_C_FILE,
-			'BG music C',
-			'part_bg_music_c'
-		)
-		const wipeMs = 2500
-		duckAudioBedPieceDuringWipe(piece, wipeMs, 0)
-		for (const tl of piece.content?.timelineObjects ?? []) {
-			const keyframes =
-				(tl as { keyframes?: Array<{ enable?: { start?: number }; content?: unknown }> }).keyframes ?? []
-			const muteKf = keyframes.find((kf) => kf.enable?.start === 0)
-			const restoreKf = keyframes.find((kf) => kf.enable?.start === wipeMs)
-			expect((muteKf?.content as { mixer?: { volume?: number } })?.mixer?.volume).toBe(0)
-			// Koliska duck at 2s is before wipe end — restore must not jump back to hit volume.
-			expect((restoreKf?.content as { mixer?: { volume?: number } })?.mixer?.volume).toBe(KOLISKA_BED_VOLUME)
-			expect(keyframes.some((kf) => kf.enable?.start === KOLISKA_HIT_DURATION_MS)).toBe(false)
-		}
 	})
 })
 
@@ -258,7 +111,7 @@ describe('bg-music piece declarations', () => {
 		).toBe('C')
 	})
 
-	it('emits a vMix switch piece: declared bed restarts, other bed is muted', () => {
+	it('emits a vMix switch piece: declared bed plays flat, other bed is muted', () => {
 		const piece = createRequiredBedPiece(
 			mockContext,
 			vmixStudioConfig,
@@ -278,13 +131,15 @@ describe('bg-music piece declarations', () => {
 		const bedInputs = (piece?.content.timelineObjects ?? []).filter(
 			(tl) => String(tl.layer) === (VMixLayers.VMixBedC as string)
 		)
-		expect(bedInputs).toHaveLength(2)
-		const transient = bedInputs.find((tl) => tl.priority === 2)
-		expect(transient?.enable).toMatchObject({ start: 0, duration: 100 })
-		expect((transient?.content as { restart?: string }).restart).toBe('part-x_bg_music')
-		const persistent = bedInputs.find((tl) => tl.priority === 1)
-		expect(persistent?.enable).toEqual({ start: 0 })
-		expect((persistent?.content as { restart?: string }).restart).toBeUndefined()
+		expect(bedInputs).toHaveLength(1)
+		expect(bedInputs[0].enable).toEqual({ start: 0 })
+		expect((bedInputs[0].content as { restart?: string }).restart).toBeUndefined()
+		// Flat volume — no hit envelope, no fade.
+		const audioC = piece?.content.timelineObjects.find(
+			(tl) => String(tl.layer) === (VMixLayers.VMixBedCAudio as string)
+		)
+		expect((audioC?.content as { muted?: boolean }).muted).toBe(false)
+		expect((audioC?.content as { fade?: number }).fade).toBeUndefined()
 		// A file that maps to no bed input cannot switch vMix inputs — no piece.
 		expect(
 			createBackgroundMusicBedPiece(mockContext, vmixStudioConfig, 'loops/other.wav', 'x', 'x_bg_music')
