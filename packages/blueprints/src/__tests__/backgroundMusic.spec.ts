@@ -205,7 +205,7 @@ describe('bg-music piece declarations', () => {
 })
 
 describe('Outro background music ending', () => {
-	it('fades all vMix beds over the first second and then stops their inputs', () => {
+	it('fades the active vMix bed, keeps inactive beds muted, and then stops inputs', () => {
 		const vmixStudioConfig: StudioConfig = {
 			...hybridCasparConfig,
 			visionMixer: { type: VisionMixerDevice.VMix, host: '127.0.0.1', port: 8088, deviceId: 'vmix0' },
@@ -241,5 +241,14 @@ describe('Outro background music ending', () => {
 			expect(stop?.enable).toEqual({ start: prerollMs + 1000 })
 			expect(stop?.content).toMatchObject({ playing: false })
 		}
+
+		const delayedPiece = createOutroBackgroundMusicMutePiece(vmixStudioConfig, 'part-outro', undefined, 'C', 2500)
+		const delayedTimelines = delayedPiece.content.timelineObjects ?? []
+		const delayedFade = delayedTimelines.find(
+			(tl) => tl.layer === VMixLayers.VMixBedCAudio && 'volume' in tl.content
+		)
+		expect(delayedFade?.enable).toEqual({ start: prerollMs + 2500 })
+		const delayedStop = delayedTimelines.find((tl) => tl.layer === VMixLayers.VMixBedC)
+		expect(delayedStop?.enable).toEqual({ start: prerollMs + 3500 })
 	})
 })

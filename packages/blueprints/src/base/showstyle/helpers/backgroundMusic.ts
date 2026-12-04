@@ -405,25 +405,27 @@ export function createVmixMicRampDownTimelineObjects(
 function createOutroBedEndTimelineObjects(
 	config: StudioConfig,
 	prerollMs: number,
-	activeBed: VmixBed | undefined
+	activeBed: VmixBed | undefined,
+	outroOffsetMs: number
 ): TimelineBlueprintExt[] {
+	const bedEndStartMs = prerollMs + outroOffsetMs
 	if (hasVmixBeds(config)) {
 		return (Object.keys(VMIX_BED_LAYERS) as VmixBed[]).flatMap((bed) => {
 			const isActive = bed === activeBed
 			return [
-				vmixBedAudioObject(bed, { start: prerollMs }, 2, {
+				vmixBedAudioObject(bed, { start: bedEndStartMs }, 2, {
 					muted: !isActive,
 					volume: 0,
 					...(isActive ? { fade: 1000 } : {}),
 				}),
-				vmixBedStopObject(bed, { start: prerollMs + 1000 }, 2),
+				vmixBedStopObject(bed, { start: bedEndStartMs + 1000 }, 2),
 			]
 		})
 	}
 	return [CasparCGLayers.CasparCGAudioBed, CasparCGLayers.CasparCGAudioBedPgm].map((layer) =>
 		literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
 			id: '',
-			enable: { start: prerollMs + 1000 },
+			enable: { start: bedEndStartMs + 1000 },
 			layer,
 			priority: 2,
 			content: {
@@ -445,7 +447,8 @@ export function createBackgroundMusicMutePiece(
 	partExternalId: string,
 	label: 'Intro' | 'Outro',
 	durationMs?: number,
-	activeBed?: VmixBed
+	activeBed?: VmixBed,
+	outroOffsetMs: number = 0
 ): IBlueprintPiece {
 	const persistAfterPart = label === 'Outro'
 	const prerollMs = config.casparcgLatency
@@ -454,7 +457,8 @@ export function createBackgroundMusicMutePiece(
 	// program path the baseline never restores the mic, so ramping here would
 	// leave the presenter's mic at 0 after the part ends.
 	const micRampObjects = usesVmixProgram(config) ? createVmixMicRampDownTimelineObjects(config, prerollMs, 2) : []
-	const bedEndObjects = label === 'Outro' ? createOutroBedEndTimelineObjects(config, prerollMs, activeBed) : []
+	const bedEndObjects =
+		label === 'Outro' ? createOutroBedEndTimelineObjects(config, prerollMs, activeBed, outroOffsetMs) : []
 	return literal<IBlueprintPiece>({
 		enable: {
 			start: 0,
@@ -489,9 +493,10 @@ export function createOutroBackgroundMusicMutePiece(
 	config: StudioConfig,
 	partExternalId: string,
 	durationMs?: number,
-	activeBed?: VmixBed
+	activeBed?: VmixBed,
+	outroOffsetMs?: number
 ): IBlueprintPiece {
-	return createBackgroundMusicMutePiece(config, partExternalId, 'Outro', durationMs, activeBed)
+	return createBackgroundMusicMutePiece(config, partExternalId, 'Outro', durationMs, activeBed, outroOffsetMs)
 }
 
 /**

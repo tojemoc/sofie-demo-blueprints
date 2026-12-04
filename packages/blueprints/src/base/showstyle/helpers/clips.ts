@@ -496,13 +496,18 @@ export function isOutroVideoFile(fileName: string | undefined): boolean {
 	return /(^|\/)outro(\.|$)/i.test((fileName || '').replace(/\\/g, '/'))
 }
 
-/** True when this part plays `assets/outro` (or RE piece type outro) on PGM 210. */
-export function partHasOutroOverlay(objects: SomeObject[]): boolean {
-	return objects.some((obj) => {
+/** The `assets/outro` effects video in this part, when present. */
+export function findOutroVideoObject(objects: SomeObject[]): VideoObject | undefined {
+	return objects.find((obj): obj is VideoObject => {
 		if (obj.objectType !== ObjectType.Video) return false
 		if (getVideoPlayLayer(obj) !== 'effects') return false
 		return isOutroVideoFile(resolveVideoFileName(obj) ?? obj.clipName)
 	})
+}
+
+/** True when this part plays `assets/outro` (or RE piece type outro) on PGM 210. */
+export function partHasOutroOverlay(objects: SomeObject[]): boolean {
+	return Boolean(findOutroVideoObject(objects))
 }
 
 /**

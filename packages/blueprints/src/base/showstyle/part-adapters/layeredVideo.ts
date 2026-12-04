@@ -4,7 +4,7 @@ import { PartContext } from '../../../common/context.js'
 import { LayeredVideoProps, PartProps } from '../definitions/index.js'
 import { autoNextFromRe } from '../helpers/autoNext.js'
 import { createOutroBackgroundMusicMutePiece, getVmixActiveBedForGeneration } from '../helpers/backgroundMusic.js'
-import { parseLayeredVideosFromObjects, partHasOutroOverlay } from '../helpers/clips.js'
+import { findOutroVideoObject, parseLayeredVideosFromObjects } from '../helpers/clips.js'
 import { parseConfig } from '../helpers/config.js'
 import { finalizeHypercomposedPart, findWipeVideoObject, LookSlot } from '../helpers/pgmLook.js'
 import { createScriptPiece } from '../helpers/script.js'
@@ -31,13 +31,15 @@ export function generateLayeredVideoPart(
 	const scriptPiece = createScriptPiece(part.payload.script, part.payload.externalId)
 	if (scriptPiece) pieces.push(scriptPiece)
 
-	if (partHasOutroOverlay(part.objects)) {
+	const outroObject = findOutroVideoObject(part.objects)
+	if (outroObject) {
 		pieces.push(
 			createOutroBackgroundMusicMutePiece(
 				config,
 				part.payload.externalId,
 				part.payload.duration > 0 ? part.payload.duration : undefined,
-				getVmixActiveBedForGeneration(context.rundownId)
+				getVmixActiveBedForGeneration(context.rundownId),
+				outroObject.objectTime ?? 0
 			)
 		)
 	}

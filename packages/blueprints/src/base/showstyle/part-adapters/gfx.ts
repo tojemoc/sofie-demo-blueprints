@@ -5,7 +5,7 @@ import { getOutputLayerForSourceLayer, SourceLayer } from '../applyconfig/layers
 import { GfxProps, PartProps } from '../definitions/index.js'
 import { autoNextFromRe, autoNextPublicData } from '../helpers/autoNext.js'
 import { createOutroBackgroundMusicMutePiece, getVmixActiveBedForGeneration } from '../helpers/backgroundMusic.js'
-import { parseClipsFromObjects, parseLayeredVideosFromObjects, partHasOutroOverlay } from '../helpers/clips.js'
+import { findOutroVideoObject, parseClipsFromObjects, parseLayeredVideosFromObjects } from '../helpers/clips.js'
 import { parseConfig } from '../helpers/config.js'
 import { createDoubleBoxLoopPiece } from '../helpers/doubleboxLoop.js'
 import { parseGraphicsFromObjects, partHasHeadlineIlu } from '../helpers/graphics.js'
@@ -60,13 +60,15 @@ export function generateGfxPart(
 		pieces.push(createHeadlineSfxPiece(context, config, part.payload.externalId, headlineSfxDelayMs))
 	}
 
-	if (partHasOutroOverlay(part.objects)) {
+	const outroObject = findOutroVideoObject(part.objects)
+	if (outroObject) {
 		pieces.push(
 			createOutroBackgroundMusicMutePiece(
 				config,
 				part.payload.externalId,
 				part.payload.duration > 0 ? part.payload.duration : undefined,
-				getVmixActiveBedForGeneration(context.rundownId)
+				getVmixActiveBedForGeneration(context.rundownId),
+				outroObject.objectTime ?? 0
 			)
 		)
 	}
