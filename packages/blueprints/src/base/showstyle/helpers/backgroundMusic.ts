@@ -18,6 +18,9 @@ export const BG_MUSIC_A_FILE = 'loops/bg_music_a'
 /** C-block background music (declared by a `bg-music` piece). */
 export const BG_MUSIC_C_FILE = 'loops/bg_music_c'
 
+/** D-block background music (declared by a `bg-music` piece). */
+export const BG_MUSIC_D_FILE = 'loops/bg_music_d'
+
 /** RE piece type declaring the active bed from its part onward (`fileName` picks the bed file). */
 export const BG_MUSIC_PIECE_OBJECT_TYPE = 'bg-music'
 
@@ -30,13 +33,13 @@ export function casparOwnsMusicBeds(config: StudioConfig): boolean {
 }
 
 /** Kolíska hit-then-duck mixer keyframes for the Caspar audio beds (Caspar-PGM path only). */
-export type VmixBed = 'A' | 'C'
+export type VmixBed = 'A' | 'C' | 'D'
 
 /** Map a `bg-music` piece file (`loops/bg_music_a.wav` / `bg_music_c`) to its vMix bed input. */
 export function bgMusicBedForFileName(fileName: string | undefined): VmixBed | undefined {
 	const base = toCasparPlayPath((fileName ?? '').trim()).toLowerCase()
 	const letter = base.match(/bg_music_([a-z])\b/)?.[1]
-	return letter === 'a' ? 'A' : letter === 'c' ? 'C' : undefined
+	return letter === 'a' ? 'A' : letter === 'c' ? 'C' : letter === 'd' ? 'D' : undefined
 }
 
 /**
@@ -98,6 +101,7 @@ export function declaredVmixBedForIngestSegment(segment: {
 const VMIX_BED_LAYERS: Record<VmixBed, { input: VMixLayers; audio: VMixLayers }> = {
 	A: { input: VMixLayers.VMixBedA, audio: VMixLayers.VMixBedAAudio },
 	C: { input: VMixLayers.VMixBedC, audio: VMixLayers.VMixBedCAudio },
+	D: { input: VMixLayers.VMixBedD, audio: VMixLayers.VMixBedDAudio },
 }
 
 /** vMix AUDIO volume for the kolíska beds — studio `vmixProgram.bedVolume` (0–100, default 70). */
@@ -124,6 +128,26 @@ function vmixBedPlayObject(
 			deviceType: TSR.DeviceType.VMIX,
 			type: TSR.TimelineContentTypeVMix.INPUT,
 			playing: true,
+			loop: true,
+		},
+	})
+}
+
+/** INPUT object that stops a vMix kolíska bed after its fade-out has completed. */
+function vmixBedStopObject(
+	bed: VmixBed,
+	enable: TimelineBlueprintExt['enable'],
+	priority: number
+): TimelineBlueprintExt<TSR.TimelineContentVMixInput> {
+	return literal<TimelineBlueprintExt<TSR.TimelineContentVMixInput>>({
+		id: '',
+		enable,
+		layer: VMIX_BED_LAYERS[bed].input,
+		priority,
+		content: {
+			deviceType: TSR.DeviceType.VMIX,
+			type: TSR.TimelineContentTypeVMix.INPUT,
+			playing: false,
 			loop: true,
 		},
 	})
@@ -372,9 +396,42 @@ export function createVmixMicRampDownTimelineObjects(
 }
 
 /**
+ * End background music cleanly at the Outro: fade every vMix bed to zero over
+ * the first second, then stop the inputs. All beds are addressed so the ending
+ * does not depend on warm generation state. Legacy Caspar-owned beds hard-stop
+ * at the same one-second mark with EMPTY overrides (their mixer path has no
+ * independent per-input fade once the bed object is already looping).
+ */
+function createOutroBedEndTimelineObjects(config: StudioConfig, prerollMs: number): TimelineBlueprintExt[] {
+	if (hasVmixBeds(config)) {
+		return (Object.keys(VMIX_BED_LAYERS) as VmixBed[]).flatMap((bed) => [
+			vmixBedAudioObject(bed, { start: prerollMs }, 2, {
+				muted: false,
+				volume: 0,
+				fade: 1000,
+			}),
+			vmixBedStopObject(bed, { start: prerollMs + 1000 }, 2),
+		])
+	}
+	return [CasparCGLayers.CasparCGAudioBed, CasparCGLayers.CasparCGAudioBedPgm].map((layer) =>
+		literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
+			id: '',
+			enable: { start: prerollMs + 1000 },
+			layer,
+			priority: 2,
+			content: {
+				deviceType: TSR.DeviceType.CASPARCG,
+				type: TSR.TimelineContentTypeCasparCg.MEDIA,
+				file: 'EMPTY',
+			},
+		})
+	)
+}
+
+/**
  * Mic ramp-down carrier for Intro/Outro overlays. Historically this piece also
- * muted the kolíska beds — beds are never attenuated anymore, so only the
- * moderator-mic ramp objects remain (empty on studios without a mic input).
+ * muted the kolíska beds. Intro now carries only the moderator-mic ramp;
+ * Outro additionally fades/stops the beds one second after the overlay starts.
  */
 export function createBackgroundMusicMutePiece(
 	config: StudioConfig,
@@ -389,6 +446,7 @@ export function createBackgroundMusicMutePiece(
 	// program path the baseline never restores the mic, so ramping here would
 	// leave the presenter's mic at 0 after the part ends.
 	const micRampObjects = usesVmixProgram(config) ? createVmixMicRampDownTimelineObjects(config, prerollMs, 2) : []
+	const bedEndObjects = label === 'Outro' ? createOutroBedEndTimelineObjects(config, prerollMs) : []
 	return literal<IBlueprintPiece>({
 		enable: {
 			start: 0,
@@ -402,7 +460,7 @@ export function createBackgroundMusicMutePiece(
 		content: {
 			fileName: BG_MUSIC_A_FILE,
 			ignoreAudioFormat: true,
-			timelineObjects: micRampObjects,
+			timelineObjects: [...micRampObjects, ...bedEndObjects],
 		},
 		expectedPackages: [],
 		prerollDuration: prerollMs,
@@ -443,7 +501,7 @@ export function createBackgroundMusicBedPiece(
 	const bed = bgMusicBedForFileName(fileName)
 	const playFile = toCasparPlayPath(fileName)
 	if (!casparOwnsMusicBeds(config) && !bed) return undefined
-	const otherBed: VmixBed = bed === 'C' ? 'A' : 'C'
+	const otherBeds = (Object.keys(VMIX_BED_LAYERS) as VmixBed[]).filter((other) => other !== bed)
 	return literal<IBlueprintPiece>({
 		enable: { start: 0 },
 		externalId: pieceExternalId,
@@ -466,7 +524,9 @@ export function createBackgroundMusicBedPiece(
 										muted: false,
 										volume: getVmixBedVolume(config),
 									}),
-									vmixBedAudioObject(otherBed, { start: 0 }, 1, { muted: true }),
+									...otherBeds.map((otherBed) =>
+										vmixBedAudioObject(otherBed, { start: 0 }, 1, { muted: true })
+									),
 								]
 							: []),
 					],

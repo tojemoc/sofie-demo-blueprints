@@ -137,6 +137,7 @@ export interface VmixProgramConfig {
 	cleanGfxInput: number
 	bedAInput: number
 	bedCInput: number
+	bedDInput?: number
 	stingerCutPointMs?: number
 	bedVolume?: number
 	micInput?: number

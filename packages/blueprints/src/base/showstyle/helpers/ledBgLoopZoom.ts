@@ -1,12 +1,17 @@
-import { IBlueprintPiece, PieceLifespan, TSR } from '@sofie-automation/blueprints-integration'
+import { IBlueprintPiece, ICommonContext, PieceLifespan, TSR } from '@sofie-automation/blueprints-integration'
 
 import { literal } from '../../../common/util.js'
-import { LED_BG_LOOP_TEMA_CROP, LED_BG_LOOP_TEMA_FILL } from '../../studio/applyConfig/mappings/casparcgLayers.js'
 import { TimelineBlueprintExt } from '../../studio/customTypes.js'
 import { StudioConfig } from '../../studio/helpers/config.js'
 import { CasparCGLayers } from '../../studio/layers.js'
 import { getOutputLayerForSourceLayer, SourceLayer } from '../applyconfig/layers.js'
-import { LED_BACKGROUND_LOOP_FILE } from '../rundown/baseline.js'
+import { createMediaFileExpectedPackage } from './mediaPackages.js'
+
+/** Pre-rendered loop whose left half is black and right half carries the original left half of bg_loop. */
+export const UNDER_DB_LOOP_FILE = 'loops/under_db_loop'
+
+/** Pre-rendered closing-section LED loop. */
+export const ZAVER_LOOP_FILE = 'loops/zaver_loop'
 
 /**
  * Segments where LED `bg_loop` should be right-shifted (tema + section blocks).
@@ -29,25 +34,54 @@ export function segmentUsesLedBgLoopZoom(segment: { name?: string; externalId?: 
 }
 
 /**
- * Re-assert LED baseline `loops/bg_loop` shifted half a screen right on ClipPlayer1:
+ * Play the pre-rendered doublebox LED loop on ClipPlayer1:
  * left half of the LED is black, the right half shows the LEFT half of bg_loop at
  * native scale (FILL x=0.5, scale 1 — right half hangs off-screen). WithinPart —
  * baseline fullscreen returns when the part ends (weather / tip / outro / avízo).
  */
-export function createLedBgLoopZoomPiece(config: StudioConfig, partExternalId: string): IBlueprintPiece {
+export function createLedBgLoopZoomPiece(
+	context: ICommonContext,
+	config: StudioConfig,
+	partExternalId: string
+): IBlueprintPiece {
+	return createLedLoopSwapPiece(
+		context,
+		config,
+		partExternalId,
+		UNDER_DB_LOOP_FILE,
+		'LED under_db_loop (doublebox framing)',
+		'led_bg_zoom'
+	)
+}
+
+/** Closing-section loop swap, same Caspar layer/priority and wipe-cut retiming as the doublebox loop. */
+export function createLedZaverLoopPiece(
+	context: ICommonContext,
+	config: StudioConfig,
+	partExternalId: string
+): IBlueprintPiece {
+	return createLedLoopSwapPiece(context, config, partExternalId, ZAVER_LOOP_FILE, 'LED zaver_loop', 'led_zaver_loop')
+}
+
+function createLedLoopSwapPiece(
+	context: ICommonContext,
+	config: StudioConfig,
+	partExternalId: string,
+	fileName: string,
+	name: string,
+	externalIdSuffix: string
+): IBlueprintPiece {
 	return literal<IBlueprintPiece>({
 		enable: {
 			start: 0,
 		},
-		externalId: `${partExternalId}_led_bg_zoom`,
-		name: 'LED bg_loop (tema zoom)',
+		externalId: `${partExternalId}_${externalIdSuffix}`,
+		name,
 		lifespan: PieceLifespan.WithinPart,
 		sourceLayerId: SourceLayer.LedBgLoopZoom,
 		outputLayerId: getOutputLayerForSourceLayer(SourceLayer.LedBgLoopZoom),
 		content: {
-			fileName: LED_BACKGROUND_LOOP_FILE,
-			// Mixer re-assert of the baseline loop — not a media lookup (baseline owns the file).
-			ignoreMediaObjectStatus: true,
+			fileName,
 			timelineObjects: [
 				literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
 					id: '',
@@ -57,16 +91,17 @@ export function createLedBgLoopZoomPiece(config: StudioConfig, partExternalId: s
 					content: {
 						deviceType: TSR.DeviceType.CASPARCG,
 						type: TSR.TimelineContentTypeCasparCg.MEDIA,
-						file: LED_BACKGROUND_LOOP_FILE,
+						file: fileName,
 						loop: true,
-						mixer: {
-							fill: { ...LED_BG_LOOP_TEMA_FILL },
-							crop: { ...LED_BG_LOOP_TEMA_CROP },
-						},
 					},
 				}),
 			],
 		},
+		expectedPackages: [
+			createMediaFileExpectedPackage(context, fileName, [CasparCGLayers.CasparCGClipPlayer1], {
+				includeSideEffects: true,
+			}),
+		],
 		prerollDuration: config.casparcgLatency,
 	})
 }

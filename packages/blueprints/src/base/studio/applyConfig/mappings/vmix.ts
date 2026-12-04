@@ -72,7 +72,9 @@ export function getVMixMappings(
 	for (const [inputLayer, audioLayer, input] of [
 		[VMixLayers.VMixBedA, VMixLayers.VMixBedAAudio, vmixProgram.bedAInput],
 		[VMixLayers.VMixBedC, VMixLayers.VMixBedCAudio, vmixProgram.bedCInput],
+		[VMixLayers.VMixBedD, VMixLayers.VMixBedDAudio, vmixProgram.bedDInput],
 	] as const) {
+		if (typeof input !== 'number' || input <= 0) continue
 		mappings[inputLayer] = literal<BlueprintMapping<TSR.MappingVmixInput>>({
 			device: TSR.DeviceType.VMIX,
 			deviceId,

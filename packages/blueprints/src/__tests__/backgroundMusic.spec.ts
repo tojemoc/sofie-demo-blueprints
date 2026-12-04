@@ -6,6 +6,7 @@ import {
 	bgMusicBedForFileName,
 	bgMusicDeclarationForObjects,
 	createBackgroundMusicBedPiece,
+	createOutroBackgroundMusicMutePiece,
 	declaredVmixBedForIngestSegment,
 	getVmixActiveBedForGeneration,
 	isSportSegmentName,
@@ -79,6 +80,8 @@ describe('bg-music piece declarations', () => {
 		expect(bgMusicBedForFileName('loops/bg_music_a.wav')).toBe('A')
 		expect(bgMusicBedForFileName('loops/bg_music_c.wav')).toBe('C')
 		expect(bgMusicBedForFileName('loops/bg_music_c')).toBe('C')
+		expect(bgMusicBedForFileName('loops/bg_music_d.wav')).toBe('D')
+		expect(bgMusicBedForFileName('loops/bg_music_d')).toBe('D')
 		expect(bgMusicBedForFileName('loops/other_song.wav')).toBeUndefined()
 	})
 
@@ -123,6 +126,7 @@ describe('bg-music piece declarations', () => {
 		expect(layers).toContain(VMixLayers.VMixBedC)
 		expect(layers).toContain(VMixLayers.VMixBedCAudio)
 		expect(layers).toContain(VMixLayers.VMixBedAAudio)
+		expect(layers).toContain(VMixLayers.VMixBedDAudio)
 		expect(piece?.lifespan).toBe(PieceLifespan.OutOnRundownEnd)
 		const muteA = piece?.content.timelineObjects.find(
 			(tl) => String(tl.layer) === (VMixLayers.VMixBedAAudio as string)
@@ -140,6 +144,11 @@ describe('bg-music piece declarations', () => {
 		)
 		expect((audioC?.content as { muted?: boolean }).muted).toBe(false)
 		expect((audioC?.content as { fade?: number }).fade).toBeUndefined()
+		const muteD = piece?.content.timelineObjects.find(
+			(tl) => String(tl.layer) === (VMixLayers.VMixBedDAudio as string)
+		)
+		expect((muteD?.content as { muted?: boolean }).muted).toBe(true)
+
 		// A file that maps to no bed input cannot switch vMix inputs — no piece.
 		expect(
 			createBackgroundMusicBedPiece(mockContext, vmixStudioConfig, 'loops/other.wav', 'x', 'x_bg_music')
@@ -192,5 +201,41 @@ describe('bg-music piece declarations', () => {
 		setVmixActiveBedForGeneration('rd-no-fallback', 'seg-weather', 'POČASIE', 2)
 		expect(getVmixActiveBedForGeneration('rd-no-fallback')).toBeUndefined()
 		resetVmixBedGenerationForTests()
+	})
+})
+
+describe('Outro background music ending', () => {
+	it('fades all vMix beds over the first second and then stops their inputs', () => {
+		const vmixStudioConfig: StudioConfig = {
+			...hybridCasparConfig,
+			visionMixer: { type: VisionMixerDevice.VMix, host: '127.0.0.1', port: 8088, deviceId: 'vmix0' },
+			casparcg: {
+				...hybridCasparConfig.casparcg,
+				hypercomposed: { ledChannel: 1, pgmChannel: 4, bgChannelA: 2, bgChannelB: 3 },
+			},
+			vmixSources: {},
+			vmixProgram: {
+				cameraInput: 1,
+				lookAInput: 2,
+				lookBInput: 3,
+				cleanGfxInput: 4,
+				bedAInput: 5,
+				bedCInput: 6,
+				bedDInput: 9,
+			},
+		}
+		const piece = createOutroBackgroundMusicMutePiece(vmixStudioConfig, 'part-outro')
+		const timelines = piece.content.timelineObjects ?? []
+		const prerollMs = vmixStudioConfig.casparcgLatency
+		for (const audioLayer of [VMixLayers.VMixBedAAudio, VMixLayers.VMixBedCAudio, VMixLayers.VMixBedDAudio]) {
+			const fade = timelines.find((tl) => tl.layer === audioLayer && 'volume' in tl.content)
+			expect(fade?.enable).toEqual({ start: prerollMs })
+			expect(fade?.content).toMatchObject({ volume: 0, fade: 1000, muted: false })
+		}
+		for (const inputLayer of [VMixLayers.VMixBedA, VMixLayers.VMixBedC, VMixLayers.VMixBedD]) {
+			const stop = timelines.find((tl) => tl.layer === inputLayer)
+			expect(stop?.enable).toEqual({ start: prerollMs + 1000 })
+			expect(stop?.content).toMatchObject({ playing: false })
+		}
 	})
 })
