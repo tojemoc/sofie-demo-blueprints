@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { TSR } from '@sofie-automation/blueprints-integration'
 
-import { CameraProps, PartProps, PartType } from '../base/showstyle/definitions/index.js'
+import { CameraProps, PartProps, PartType, SegmentProps, SegmentType } from '../base/showstyle/definitions/index.js'
 import {
 	beginCountupRevealGeneration,
 	createCountupRevealClaim,
@@ -12,7 +12,9 @@ import {
 	resetCountupRevealGenerationForTests,
 } from '../base/showstyle/helpers/countupReveal.js'
 import { getHeadlineSfxVolume } from '../base/showstyle/helpers/headlineSfx.js'
+import { createLookSlotSequence } from '../base/showstyle/helpers/pgmLook.js'
 import { generateCameraPart, partUsesDoubleBoxCamera } from '../base/showstyle/part-adapters/camera.js'
+import { generateParts } from '../base/showstyle/part-adapters/index.js'
 import { SourceType, VisionMixerDevice } from '../base/studio/helpers/config.js'
 import { PartContext } from '../common/context.js'
 import { ObjectType } from '../common/definitions/objects.js'
@@ -173,6 +175,60 @@ describe('countupReveal claim', () => {
 		const regenClaim = getCountupRevealClaimForGeneration(rundownId)
 		const regen = generateCameraPart(new PartContext(segmentContext, seg1Db.payload.externalId), seg1Db, regenClaim)
 		expect(revealPieces(regen.pieces)).toHaveLength(1)
+	})
+
+	it('re-emits the reveal when its owning segment regenerates, but never in later segments', () => {
+		const doubleBoxPart = (externalId: string): PartProps<CameraProps> => ({
+			type: PartType.Camera,
+			rawType: 'DoubleBox',
+			rawTitle: externalId,
+			payload: {
+				externalId,
+				name: externalId,
+				script: '',
+				input: { id: 1, type: SourceType.Camera },
+				duration: 8000,
+			},
+			objects: [
+				{
+					id: `ilu-${externalId}`,
+					objectType: ObjectType.Graphic,
+					clipName: 'gfx/doublebox-ilu',
+					objectTime: 0,
+					duration: 8000,
+					isAdlib: false,
+					attributes: { iluFile: 'clips/test.mp4' },
+				},
+			],
+		})
+		const segment = (segmentId: string, partId: string): SegmentProps => ({
+			type: SegmentType.STORY,
+			payload: { name: segmentId, externalId: segmentId },
+			parts: [doubleBoxPart(partId), doubleBoxPart(`${partId}-second`)],
+		})
+		const revealPieces = (pieces: { externalId: string }[]) =>
+			pieces.filter((piece) => piece.externalId.endsWith('_countup_reveal'))
+		const claim = createCountupRevealClaim()
+		const context = mockSegmentContext()
+
+		const first = generateParts(context, segment('seg-owner', 'part-owner'), claim, createLookSlotSequence())
+		expect(revealPieces(first.parts[0].pieces)).toHaveLength(1)
+		expect(revealPieces(first.parts[1].pieces)).toHaveLength(0)
+
+		const later = generateParts(context, segment('seg-later', 'part-later'), claim, createLookSlotSequence())
+		expect(revealPieces(later.parts[0].pieces)).toHaveLength(0)
+
+		const regenerated = generateParts(context, segment('seg-owner', 'part-owner'), claim, createLookSlotSequence())
+		expect(revealPieces(regenerated.parts[0].pieces)).toHaveLength(1)
+		expect(revealPieces(regenerated.parts[1].pieces)).toHaveLength(0)
+
+		const stillLater = generateParts(
+			context,
+			segment('seg-still-later', 'part-still-later'),
+			claim,
+			createLookSlotSequence()
+		)
+		expect(revealPieces(stillLater.parts[0].pieces)).toHaveLength(0)
 	})
 
 	it('keeps headline SFX volume defaults independent of the visual-only countup', () => {

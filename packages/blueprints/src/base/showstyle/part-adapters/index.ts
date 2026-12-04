@@ -160,8 +160,10 @@ export function generateParts(
 		intermediateSegment.payload.rank,
 		segmentDeclaredBed
 	)
-	// Segment regeneration replaces its earlier countup copies — the claim must
-	// re-emit the mute/sustain instead of suppressing against the stale mark.
+	if (intermediateSegment.payload.externalId) {
+		countupRevealClaim.beginSegment(context.rundownId, intermediateSegment.payload.externalId)
+	}
+
 	// Create Segment UserEditOperations:
 	const userEditOperationsOnSegment: UserEditingDefinitionAction[] = [
 		{

@@ -22,23 +22,52 @@ export const COUNTUP_MILESTONE_SECONDS = [100, 200, 300] as const
 /** The template counts up for this long after each milestone UPDATE. */
 export const COUNTUP_COUNTER_WINDOW_SECONDS = 5
 
-/** Per-generation claim — one reveal per rundown ingest pass (not retained across generations). */
+/** Per-generation claim — one reveal per rundown, re-emitted when its owning segment regenerates. */
 export interface CountupRevealClaim {
 	claim(rundownId: string): boolean
 	isRevealed(rundownId: string): boolean
+	beginSegment(rundownId: string, segmentId: string): void
 }
 
-/** Fresh claim set for one generation — the first claimant wins the reveal, later ones are told it is already revealed. */
+interface CountupRevealState {
+	hasReveal: boolean
+	revealSegmentId?: string
+	currentSegmentId?: string
+	claimedInCurrentSegment: boolean
+}
+
+/**
+ * Fresh claim set for one generation. The first DoubleBox segment owns the reveal;
+ * entering that same segment again means Core regenerated it, so its replacement
+ * pieces must include the countup again. Other segments never receive a duplicate.
+ */
 export function createCountupRevealClaim(): CountupRevealClaim {
-	const claimedRundownIds = new Set<string>()
+	const states = new Map<string, CountupRevealState>()
+	const stateFor = (rundownId: string): CountupRevealState => {
+		let state = states.get(rundownId)
+		if (!state) {
+			state = { hasReveal: false, claimedInCurrentSegment: false }
+			states.set(rundownId, state)
+		}
+		return state
+	}
 	return {
+		beginSegment(rundownId: string, segmentId: string): void {
+			const state = stateFor(rundownId)
+			state.currentSegmentId = segmentId
+			state.claimedInCurrentSegment = false
+		},
 		claim(rundownId: string): boolean {
-			if (claimedRundownIds.has(rundownId)) return false
-			claimedRundownIds.add(rundownId)
+			const state = stateFor(rundownId)
+			if (state.hasReveal && state.revealSegmentId !== state.currentSegmentId) return false
+			if (state.claimedInCurrentSegment) return false
+			state.hasReveal = true
+			state.revealSegmentId = state.currentSegmentId
+			state.claimedInCurrentSegment = true
 			return true
 		},
 		isRevealed(rundownId: string): boolean {
-			return claimedRundownIds.has(rundownId)
+			return states.get(rundownId)?.hasReveal === true
 		},
 	}
 }
