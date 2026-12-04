@@ -352,6 +352,13 @@
 					"minimum": 1,
 					"default": 6
 				},
+				"bedDInput": {
+					"type": "integer",
+					"ui:title": "Bed D input",
+					"ui:description": "vMix input number for the kolíska bed D music (bg_music_d)",
+					"minimum": 1,
+					"default": 9
+				},
 				"stingerCutPointMs": {
 					"type": "integer",
 					"ui:title": "Stinger cut point (ms)",
@@ -362,7 +369,7 @@
 				"bedVolume": {
 					"type": "integer",
 					"ui:title": "Bed volume (0–100)",
-					"ui:description": "vMix AUDIO volume for the kolíska beds (A and C) while unmuted — the quieter underscore level the beds sit at for most of the rundown.",
+					"ui:description": "vMix AUDIO volume for the kolíska beds (A, C, and D) while unmuted — the quieter underscore level the beds sit at for most of the rundown.",
 					"minimum": 0,
 					"maximum": 100,
 					"default": 70

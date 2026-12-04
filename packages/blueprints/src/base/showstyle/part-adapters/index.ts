@@ -62,7 +62,11 @@ import {
 	partHasPocasieMedia,
 } from '../helpers/graphics.js'
 import { HEADLINE_SFX_FIRST_DELAY_MS, HEADLINE_SFX_NEXT_DELAY_MS } from '../helpers/headlineSfx.js'
-import { createLedBgLoopZoomPiece, segmentUsesLedBgLoopZoom } from '../helpers/ledBgLoopZoom.js'
+import {
+	createLedBgLoopZoomPiece,
+	createLedZaverLoopPiece,
+	segmentUsesLedBgLoopZoom,
+} from '../helpers/ledBgLoopZoom.js'
 import {
 	createLedPodHeadlineClearPiece,
 	createLedPodHeadlinePiece,
@@ -380,15 +384,18 @@ export function generateParts(
 				persistMute: partShouldPersistCountupMute(rawPart.rawType, rawPart.objects),
 			}
 		)
-		if (
-			studioConfig.casparcg.hypercomposed &&
-			isLookBearingPartType(rawPart.type) &&
-			segmentUsesLedBgLoopZoom({
-				name: intermediateSegment.payload.name,
-				externalId: intermediateSegment.payload.externalId,
-			})
-		) {
-			newPart.pieces.push(createLedBgLoopZoomPiece(studioConfig, rawPart.payload.externalId))
+		if (studioConfig.casparcg.hypercomposed && isLookBearingPartType(rawPart.type)) {
+			if (isZaverSegmentName(intermediateSegment.payload.name) || partHasIluZaverObject(rawPart.objects)) {
+				newPart.pieces.push(createLedZaverLoopPiece(partContext, studioConfig, rawPart.payload.externalId))
+			} else if (
+				isDoubleBoxLook(rawPart.rawType, rawPart.objects) ||
+				segmentUsesLedBgLoopZoom({
+					name: intermediateSegment.payload.name,
+					externalId: intermediateSegment.payload.externalId,
+				})
+			) {
+				newPart.pieces.push(createLedBgLoopZoomPiece(partContext, studioConfig, rawPart.payload.externalId))
+			}
 		}
 		if (
 			studioConfig.casparcg.hypercomposed &&

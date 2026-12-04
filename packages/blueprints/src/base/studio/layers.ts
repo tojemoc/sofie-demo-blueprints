@@ -23,8 +23,11 @@ export enum VMixLayers {
 	VMixBedA = 'vmix_bed_a',
 	/** Kolíska C bed (`bg_music_c`, Šport onward) input playback. */
 	VMixBedC = 'vmix_bed_c',
+	/** Kolíska D bed (`bg_music_d`) input playback. */
+	VMixBedD = 'vmix_bed_d',
 	VMixBedAAudio = 'vmix_bed_a_audio',
 	VMixBedCAudio = 'vmix_bed_c_audio',
+	VMixBedDAudio = 'vmix_bed_d_audio',
 	/** Moderator mic (`vmixProgram.micInput`) — ramped down under SYN / Intro / Outro. */
 	VMixMicAudio = 'vmix_mic_audio',
 	/**

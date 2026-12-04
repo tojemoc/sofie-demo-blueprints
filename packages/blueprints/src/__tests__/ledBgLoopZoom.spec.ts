@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import { ICommonContext } from '@sofie-automation/blueprints-integration'
 
-import { createLedBgLoopZoomPiece, segmentUsesLedBgLoopZoom } from '../base/showstyle/helpers/ledBgLoopZoom.js'
+import {
+	createLedBgLoopZoomPiece,
+	segmentUsesLedBgLoopZoom,
+	UNDER_DB_LOOP_FILE,
+} from '../base/showstyle/helpers/ledBgLoopZoom.js'
 import {
 	createLedPodHeadlinePiece,
 	LED_POD_HEADLINE_FILE,
@@ -11,7 +15,6 @@ import {
 import { createLookSlotSequence } from '../base/showstyle/helpers/pgmLook.js'
 import { generateParts } from '../base/showstyle/part-adapters/index.js'
 import { convertIngestData } from '../base/showstyle/sofie-editor-parsers/index.js'
-import { LED_BG_LOOP_TEMA_FILL } from '../base/studio/applyConfig/mappings/casparcgLayers.js'
 import { CasparCGLayers } from '../base/studio/layers.js'
 import {
 	hybridCasparConfig,
@@ -50,24 +53,20 @@ describe('segmentUsesLedBgLoopZoom', () => {
 	})
 })
 
-describe('LED_BG_LOOP_TEMA_FILL', () => {
-	it('shifts bg_loop half a screen right at native scale (left half black, right half = left half of loop)', () => {
-		expect(LED_BG_LOOP_TEMA_FILL).toEqual({
-			x: 0.5,
-			y: 0,
-			xScale: 1,
-			yScale: 1,
-		})
-	})
-
-	it('createLedBgLoopZoomPiece applies that FILL on ClipPlayer1', () => {
-		const piece = createLedBgLoopZoomPiece(hybridCasparConfig, 'part-tema-1')
+describe('under_db_loop piece', () => {
+	it('plays the pre-rendered DoubleBox loop on LED ClipPlayer1 and expects the media package', () => {
+		const context = {
+			getHashId: (value: string) => value,
+		} as unknown as ICommonContext
+		const piece = createLedBgLoopZoomPiece(context, hybridCasparConfig, 'part-tema-1')
 		const media = piece.content.timelineObjects?.[0]
+		expect(media?.layer).toBe(CasparCGLayers.CasparCGClipPlayer1)
 		expect(media?.content).toMatchObject({
-			file: 'loops/bg_loop',
-			mixer: {
-				fill: { ...LED_BG_LOOP_TEMA_FILL },
-			},
+			file: UNDER_DB_LOOP_FILE,
+			loop: true,
+		})
+		expect(piece.expectedPackages?.[0]?.content).toMatchObject({
+			filePath: `${UNDER_DB_LOOP_FILE}.mov`,
 		})
 	})
 })

@@ -54,6 +54,7 @@ export const Studio360Config: StudioConfig = {
 		cleanGfxInput: 4,
 		bedAInput: 5,
 		bedCInput: 6,
+		bedDInput: 9,
 		// Audio Channel 31 In (preset input 17) — ramps down under SYN / Intro / Outro.
 		micInput: 17,
 	},
