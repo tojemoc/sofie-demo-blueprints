@@ -4,7 +4,7 @@ import { PartContext } from '../../../common/context.js'
 import { getOutputLayerForSourceLayer, SourceLayer } from '../applyconfig/layers.js'
 import { GfxProps, PartProps } from '../definitions/index.js'
 import { autoNextFromRe, autoNextPublicData } from '../helpers/autoNext.js'
-import { createOutroBackgroundMusicMutePiece } from '../helpers/backgroundMusic.js'
+import { createOutroBackgroundMusicMutePiece, getVmixActiveBedForGeneration } from '../helpers/backgroundMusic.js'
 import { parseClipsFromObjects, parseLayeredVideosFromObjects, partHasOutroOverlay } from '../helpers/clips.js'
 import { parseConfig } from '../helpers/config.js'
 import { createDoubleBoxLoopPiece } from '../helpers/doubleboxLoop.js'
@@ -65,7 +65,8 @@ export function generateGfxPart(
 			createOutroBackgroundMusicMutePiece(
 				config,
 				part.payload.externalId,
-				part.payload.duration > 0 ? part.payload.duration : undefined
+				part.payload.duration > 0 ? part.payload.duration : undefined,
+				getVmixActiveBedForGeneration(context.rundownId)
 			)
 		)
 	}

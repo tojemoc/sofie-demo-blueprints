@@ -396,22 +396,29 @@ export function createVmixMicRampDownTimelineObjects(
 }
 
 /**
- * End background music cleanly at the Outro: fade every vMix bed to zero over
- * the first second, then stop the inputs. All beds are addressed so the ending
- * does not depend on warm generation state. Legacy Caspar-owned beds hard-stop
- * at the same one-second mark with EMPTY overrides (their mixer path has no
- * independent per-input fade once the bed object is already looping).
+ * End background music cleanly at the Outro: fade the active vMix bed to zero
+ * over the first second, keep inactive beds muted at zero, then stop the inputs.
+ * Legacy Caspar-owned beds hard-stop at the same one-second mark with EMPTY
+ * overrides (their mixer path has no independent per-input fade once the bed
+ * object is already looping).
  */
-function createOutroBedEndTimelineObjects(config: StudioConfig, prerollMs: number): TimelineBlueprintExt[] {
+function createOutroBedEndTimelineObjects(
+	config: StudioConfig,
+	prerollMs: number,
+	activeBed: VmixBed | undefined
+): TimelineBlueprintExt[] {
 	if (hasVmixBeds(config)) {
-		return (Object.keys(VMIX_BED_LAYERS) as VmixBed[]).flatMap((bed) => [
-			vmixBedAudioObject(bed, { start: prerollMs }, 2, {
-				muted: false,
-				volume: 0,
-				fade: 1000,
-			}),
-			vmixBedStopObject(bed, { start: prerollMs + 1000 }, 2),
-		])
+		return (Object.keys(VMIX_BED_LAYERS) as VmixBed[]).flatMap((bed) => {
+			const isActive = bed === activeBed
+			return [
+				vmixBedAudioObject(bed, { start: prerollMs }, 2, {
+					muted: !isActive,
+					volume: 0,
+					...(isActive ? { fade: 1000 } : {}),
+				}),
+				vmixBedStopObject(bed, { start: prerollMs + 1000 }, 2),
+			]
+		})
 	}
 	return [CasparCGLayers.CasparCGAudioBed, CasparCGLayers.CasparCGAudioBedPgm].map((layer) =>
 		literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
@@ -431,13 +438,14 @@ function createOutroBedEndTimelineObjects(config: StudioConfig, prerollMs: numbe
 /**
  * Mic ramp-down carrier for Intro/Outro overlays. Historically this piece also
  * muted the kolíska beds. Intro now carries only the moderator-mic ramp;
- * Outro additionally fades/stops the beds one second after the overlay starts.
+ * Outro additionally fades the active bed and stops all beds one second after the overlay starts.
  */
 export function createBackgroundMusicMutePiece(
 	config: StudioConfig,
 	partExternalId: string,
 	label: 'Intro' | 'Outro',
-	durationMs?: number
+	durationMs?: number,
+	activeBed?: VmixBed
 ): IBlueprintPiece {
 	const persistAfterPart = label === 'Outro'
 	const prerollMs = config.casparcgLatency
@@ -446,7 +454,7 @@ export function createBackgroundMusicMutePiece(
 	// program path the baseline never restores the mic, so ramping here would
 	// leave the presenter's mic at 0 after the part ends.
 	const micRampObjects = usesVmixProgram(config) ? createVmixMicRampDownTimelineObjects(config, prerollMs, 2) : []
-	const bedEndObjects = label === 'Outro' ? createOutroBedEndTimelineObjects(config, prerollMs) : []
+	const bedEndObjects = label === 'Outro' ? createOutroBedEndTimelineObjects(config, prerollMs, activeBed) : []
 	return literal<IBlueprintPiece>({
 		enable: {
 			start: 0,
@@ -480,9 +488,10 @@ export function createIntroBackgroundMusicMutePiece(
 export function createOutroBackgroundMusicMutePiece(
 	config: StudioConfig,
 	partExternalId: string,
-	durationMs?: number
+	durationMs?: number,
+	activeBed?: VmixBed
 ): IBlueprintPiece {
-	return createBackgroundMusicMutePiece(config, partExternalId, 'Outro', durationMs)
+	return createBackgroundMusicMutePiece(config, partExternalId, 'Outro', durationMs, activeBed)
 }
 
 /**

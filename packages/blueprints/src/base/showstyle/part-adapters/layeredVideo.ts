@@ -3,7 +3,7 @@ import { BlueprintResultPart } from '@sofie-automation/blueprints-integration'
 import { PartContext } from '../../../common/context.js'
 import { LayeredVideoProps, PartProps } from '../definitions/index.js'
 import { autoNextFromRe } from '../helpers/autoNext.js'
-import { createOutroBackgroundMusicMutePiece } from '../helpers/backgroundMusic.js'
+import { createOutroBackgroundMusicMutePiece, getVmixActiveBedForGeneration } from '../helpers/backgroundMusic.js'
 import { parseLayeredVideosFromObjects, partHasOutroOverlay } from '../helpers/clips.js'
 import { parseConfig } from '../helpers/config.js'
 import { finalizeHypercomposedPart, findWipeVideoObject, LookSlot } from '../helpers/pgmLook.js'
@@ -36,7 +36,8 @@ export function generateLayeredVideoPart(
 			createOutroBackgroundMusicMutePiece(
 				config,
 				part.payload.externalId,
-				part.payload.duration > 0 ? part.payload.duration : undefined
+				part.payload.duration > 0 ? part.payload.duration : undefined,
+				getVmixActiveBedForGeneration(context.rundownId)
 			)
 		)
 	}

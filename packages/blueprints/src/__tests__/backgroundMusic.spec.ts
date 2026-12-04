@@ -224,13 +224,17 @@ describe('Outro background music ending', () => {
 				bedDInput: 9,
 			},
 		}
-		const piece = createOutroBackgroundMusicMutePiece(vmixStudioConfig, 'part-outro')
+		const piece = createOutroBackgroundMusicMutePiece(vmixStudioConfig, 'part-outro', undefined, 'C')
 		const timelines = piece.content.timelineObjects ?? []
 		const prerollMs = vmixStudioConfig.casparcgLatency
-		for (const audioLayer of [VMixLayers.VMixBedAAudio, VMixLayers.VMixBedCAudio, VMixLayers.VMixBedDAudio]) {
-			const fade = timelines.find((tl) => tl.layer === audioLayer && 'volume' in tl.content)
-			expect(fade?.enable).toEqual({ start: prerollMs })
-			expect(fade?.content).toMatchObject({ volume: 0, fade: 1000, muted: false })
+		const activeFade = timelines.find((tl) => tl.layer === VMixLayers.VMixBedCAudio && 'volume' in tl.content)
+		expect(activeFade?.enable).toEqual({ start: prerollMs })
+		expect(activeFade?.content).toMatchObject({ volume: 0, fade: 1000, muted: false })
+		for (const audioLayer of [VMixLayers.VMixBedAAudio, VMixLayers.VMixBedDAudio]) {
+			const inactive = timelines.find((tl) => tl.layer === audioLayer && 'volume' in tl.content)
+			expect(inactive?.enable).toEqual({ start: prerollMs })
+			expect(inactive?.content).toMatchObject({ volume: 0, muted: true })
+			expect((inactive?.content as { fade?: number }).fade).toBeUndefined()
 		}
 		for (const inputLayer of [VMixLayers.VMixBedA, VMixLayers.VMixBedC, VMixLayers.VMixBedD]) {
 			const stop = timelines.find((tl) => tl.layer === inputLayer)
