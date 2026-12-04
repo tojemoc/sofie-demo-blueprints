@@ -178,7 +178,7 @@ describe('countupReveal claim', () => {
 	})
 
 	it('re-emits the reveal when its owning segment regenerates, but never in later segments', () => {
-		const doubleBoxPart = (externalId: string): PartProps<CameraProps> => ({
+		const doubleBoxPart = (externalId: string, floated = false): PartProps<CameraProps> => ({
 			type: PartType.Camera,
 			rawType: 'DoubleBox',
 			rawTitle: externalId,
@@ -188,6 +188,7 @@ describe('countupReveal claim', () => {
 				script: '',
 				input: { id: 1, type: SourceType.Camera },
 				duration: 8000,
+				...(floated ? { float: true } : {}),
 			},
 			objects: [
 				{
@@ -201,15 +202,24 @@ describe('countupReveal claim', () => {
 				},
 			],
 		})
-		const segment = (segmentId: string, partId: string): SegmentProps => ({
+		const segment = (segmentId: string, partId: string, floatFirst = false): SegmentProps => ({
 			type: SegmentType.STORY,
 			payload: { name: segmentId, externalId: segmentId },
-			parts: [doubleBoxPart(partId), doubleBoxPart(`${partId}-second`)],
+			parts: [doubleBoxPart(partId, floatFirst), ...(floatFirst ? [] : [doubleBoxPart(`${partId}-second`)])],
 		})
 		const revealPieces = (pieces: { externalId: string }[]) =>
 			pieces.filter((piece) => piece.externalId.endsWith('_countup_reveal'))
 		const claim = createCountupRevealClaim()
 		const context = mockSegmentContext()
+
+		const floatedFirst = generateParts(
+			context,
+			segment('seg-floated', 'part-floated', true),
+			claim,
+			createLookSlotSequence()
+		)
+		expect(floatedFirst.parts).toHaveLength(1)
+		expect(revealPieces(floatedFirst.parts[0].pieces)).toHaveLength(0)
 
 		const first = generateParts(context, segment('seg-owner', 'part-owner'), claim, createLookSlotSequence())
 		expect(revealPieces(first.parts[0].pieces)).toHaveLength(1)

@@ -122,7 +122,7 @@ export function generateCameraPart(
 	// Fullscreen cam gets companion bg_loop on the Full look clip layer (CSV: headlines / Privítanie).
 	if (doubleBox) {
 		pieces.push(createDoubleBoxLoopPiece(context, config, part.payload.externalId))
-		if (countupRevealClaim.claim(context.rundownId)) {
+		if (!part.payload.float && !part.payload.skip && countupRevealClaim.claim(context.rundownId)) {
 			pieces.push(createCountupRevealPiece(context, config, part.payload.externalId))
 			// Drop baseline LED pod — headlines are over; countup owns PGM chrome now.
 			pieces.push(createLedPodHeadlineClearPiece(part.payload.externalId))
