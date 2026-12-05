@@ -520,7 +520,11 @@ describe('countup hold on out-of-order navigation', () => {
 		expect(jump.inserted[0]?.sourceLayerId).toBe(SourceLayer.CountupHold)
 		const obj = jump.inserted[0]?.content.timelineObjects?.[0]
 		expect(obj?.layer).toBe(CasparCGLayers.CasparCGGraphicsLogo)
-		expect(obj?.content).toMatchObject({ file: 'assets/countup', playing: false })
+		expect(obj?.content).toMatchObject({
+			type: TSR.TimelineContentTypeCasparCg.TEMPLATE,
+			name: 'gfx/logo-counter',
+			data: { hold: true, showCounter: false },
+		})
 
 		// Later nexts keep the hold armed (pause persists across the rundown),
 		// and a part already carrying a hold copy is not armed twice.

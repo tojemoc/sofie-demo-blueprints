@@ -186,7 +186,7 @@ export const baseManifest: Omit<ShowStyleBlueprintManifest<ShowStyleConfig>, 'bl
 
 interface SpravyPlayoutState {
 	vmixRecordingStarted?: boolean
-	/** Latched by `manuallySelected` onSetAsNext — pauses `assets/countup` for the rest of the show. */
+	/** Latched by `manuallySelected` onSetAsNext — holds `gfx/logo-counter` for the rest of the show. */
 	countupPaused?: boolean
 	/** Underlying Part id of the last auto-selected natural next — a manual selection differing from it breaks order. */
 	expectedNextPartId?: string

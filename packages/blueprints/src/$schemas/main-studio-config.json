@@ -416,7 +416,7 @@
 				"countupVolume": {
 					"type": "number",
 					"ui:title": "Countup volume",
-					"ui:description": "Caspar mixer volume (0–1) for the 360 countup SFX (assets/countup). Unset: 0.5 on vMix-program studios, 1 on other studios.",
+					"ui:description": "Legacy unused setting. The 360 counter is now the visual-only gfx/logo-counter HTML template and has no countup SFX.",
 					"minimum": 0,
 					"maximum": 1
 				},

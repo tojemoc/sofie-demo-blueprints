@@ -71,7 +71,7 @@ describe('spravy-v3-smoke-rundown.json (muster)', () => {
 		expect(modPart?.payload.name).toBe('Gabriela Kajtárová')
 	})
 
-	it('skips logo-bug ingest (baseline assets/countup covers logo + countup)', () => {
+	it('skips logo-bug ingest (blueprint-owned gfx/logo-counter covers logo + countup)', () => {
 		const tema1 = convertIngestData(mockIngestContext, smokeExportToIngestSegment(exportData, 'seg-tema-1'))
 		const firstDb = tema1.parts.find((part) => part.payload.externalId === 'part-tema-1-1-ilu-fico-tarabu')
 		expect(firstDb?.objects.some((obj) => obj.clipName === 'gfx/logo-bug')).toBe(false)

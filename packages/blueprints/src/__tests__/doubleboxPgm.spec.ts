@@ -278,18 +278,22 @@ describe('DoubleBox PGM ILU above CAM', () => {
 			(piece) => piece.externalId === 'part-tema-1-1-ilu-fico-tarabu_countup_reveal'
 		)
 		expect(countupReveal?.lifespan).toBe(PieceLifespan.OutOnRundownEnd)
-		// Wiped first DoubleBox: LOADBG from Take, hot PLAY + fade at cover cut.
+		// Wiped first DoubleBox: hidden CG ADD from Take, reveal UPDATE at cover cut.
 		expect(countupReveal?.enable).toEqual({ start: 0 })
 		const countupTl = countupReveal?.content.timelineObjects?.[0]
 		expect(countupTl?.layer).toBe(CasparCGLayers.CasparCGGraphicsLogo)
 		expect(countupTl?.content).toMatchObject({
-			playing: false,
-			mixer: { opacity: 0, volume: 0 },
+			type: TSR.TimelineContentTypeCasparCg.TEMPLATE,
+			name: 'gfx/logo-counter',
+			data: { hidden: true, showCounter: false },
 		})
 		expect(countupTl?.keyframes?.[0]?.enable).toEqual({ start: WIPE_AIR_CUT_MS })
 		expect(countupTl?.keyframes?.[0]?.content).toMatchObject({
-			playing: true,
-			mixer: { opacity: 1, volume: 1 },
+			data: { hidden: false, showCounter: false },
+		})
+		expect(countupTl?.keyframes?.[1]?.enable).toEqual({ start: WIPE_AIR_CUT_MS + 100000 })
+		expect(countupTl?.keyframes?.[1]?.content).toMatchObject({
+			data: { seconds: 100, showCounter: true },
 		})
 		expect(result.pieces.some((piece) => piece.externalId.endsWith('_led_pod_headline_clear'))).toBe(true)
 

@@ -370,7 +370,7 @@ describe('casparV2Graphics', () => {
 		expect(piece?.content.timelineObjects?.[0]?.content).toMatchObject({ loop: false, length: 12340 })
 	})
 
-	it('does not PLAY assets/countup from baseline (starts on first DoubleBox Take)', () => {
+	it('does not play any countup media from baseline (template starts on first DoubleBox Take)', () => {
 		const baseline = getBaseline(mockRundownContext())
 		const countup = baseline.timelineObjects?.find(
 			(obj) =>
@@ -767,30 +767,6 @@ describe('casparV2Graphics', () => {
 		expect(
 			(outroVideo?.content.timelineObjects?.[0]?.content as TSR.TimelineContentCCGMedia | undefined)?.loop
 		).toBe(false)
-		// The mute infinite is emitted once per reveal and continues into Outro —
-		// it is not re-pushed on every later part.
-		const countupMute = generated.parts
-			.flatMap((part) => part.pieces)
-			.find((piece) => piece.externalId?.endsWith('_countup_mute'))
-		expect(countupMute).toBeDefined()
-		expect(countupMute?.lifespan).toBe(PieceLifespan.OutOnRundownEnd)
-	})
-
-	it('re-emits the countup mute when the outro segment regenerates', () => {
-		const exportData = loadSmokeRundownExport()
-		const ingest = smokeExportToIngestSegment(exportData, 'seg-outro')
-		const segment = convertIngestData(mockIngestContext, ingest)
-		const claim = createCountupRevealClaim()
-		claim.claim('spravy-v3-smoke')
-		// First generation suppresses further same-mode copies; a regeneration of
-		// the same segment must emit again or the mute infinite is lost.
-		generateParts(mockSegmentContext(), segment, claim)
-		const regenerated = generateParts(mockSegmentContext(), segment, claim)
-		expect(
-			regenerated.parts
-				.flatMap((part) => part.pieces)
-				.some((piece) => piece.externalId?.endsWith('_countup_mute'))
-		).toBe(true)
 	})
 
 	it('decodes legacy cities JSON for gfx/pocasie template data', () => {

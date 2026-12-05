@@ -46,13 +46,7 @@ import {
 } from '../helpers/backgroundMusic.js'
 import { partHasOutroOverlay } from '../helpers/clips.js'
 import { parseConfig } from '../helpers/config.js'
-import {
-	appendCountupSustainIfRevealed,
-	CountupRevealClaim,
-	getCountupRevealClaimForGeneration,
-	partShouldMuteCountup,
-	partShouldPersistCountupMute,
-} from '../helpers/countupReveal.js'
+import { CountupRevealClaim, getCountupRevealClaimForGeneration } from '../helpers/countupReveal.js'
 import { createVmixDbLoopOpacityZeroObject, DOUBLEBOX_LOOP_FILE } from '../helpers/doubleboxLoop.js'
 import {
 	createLastHeadlineHoldPiece,
@@ -166,9 +160,11 @@ export function generateParts(
 		intermediateSegment.payload.rank,
 		segmentDeclaredBed
 	)
-	// Segment regeneration replaces its earlier countup copies — the claim must
-	// re-emit the mute/sustain instead of suppressing against the stale mark.
-	countupRevealClaim.beginSegment(intermediateSegment.payload.externalId ?? intermediateSegment.payload.name ?? '')
+	countupRevealClaim.beginSegment(
+		context.rundownId,
+		intermediateSegment.payload.externalId ?? intermediateSegment.payload.name ?? ''
+	)
+
 	// Create Segment UserEditOperations:
 	const userEditOperationsOnSegment: UserEditingDefinitionAction[] = [
 		{
@@ -373,17 +369,6 @@ export function generateParts(
 		if (!floatedOrSkipped && partHasIluZaverObject(rawPart.objects)) {
 			ledAvizoOnAir = true
 		}
-		appendCountupSustainIfRevealed(
-			partContext,
-			studioConfig,
-			rawPart.payload.externalId,
-			newPart.pieces,
-			countupRevealClaim,
-			{
-				mute: partShouldMuteCountup(rawPart.rawType, rawPart.objects),
-				persistMute: partShouldPersistCountupMute(rawPart.rawType, rawPart.objects),
-			}
-		)
 		if (studioConfig.casparcg.hypercomposed && isLookBearingPartType(rawPart.type)) {
 			if (isZaverSegmentName(intermediateSegment.payload.name) || partHasIluZaverObject(rawPart.objects)) {
 				newPart.pieces.push(createLedZaverLoopPiece(partContext, studioConfig, rawPart.payload.externalId))

@@ -49,7 +49,7 @@ export function generateIntroPart(
 	pieces.push(createIntroBackgroundMusicMutePiece(config, part.payload.externalId, introDurationMs))
 	// Do not PLAY countup here. Reveal is opacity 0 until the first wipe into DoubleBox
 	// after MOD; a mute piece would start PLAY at opacity 1 under the intro overlay.
-	// Post-reveal Intro mute (if any) is handled by appendCountupSustainIfRevealed.
+	// The visual-only HTML countup needs no Intro mute copy.
 
 	const clips = parseClipsFromObjects(context, config, part.objects)
 
