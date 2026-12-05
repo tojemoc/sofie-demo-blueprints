@@ -202,9 +202,14 @@ describe('countupReveal claim', () => {
 				},
 			],
 		})
-		const segment = (segmentId: string, partId: string, floatFirst = false): SegmentProps => ({
+		const segment = (
+			segmentId: string,
+			partId: string,
+			floatFirst = false,
+			withExternalId = true
+		): SegmentProps => ({
 			type: SegmentType.STORY,
-			payload: { name: segmentId, externalId: segmentId },
+			payload: { name: segmentId, ...(withExternalId ? { externalId: segmentId } : {}) },
 			parts: [doubleBoxPart(partId, floatFirst), ...(floatFirst ? [] : [doubleBoxPart(`${partId}-second`)])],
 		})
 		const revealPieces = (pieces: { externalId: string }[]) =>
@@ -239,6 +244,23 @@ describe('countupReveal claim', () => {
 			createLookSlotSequence()
 		)
 		expect(revealPieces(stillLater.parts[0].pieces)).toHaveLength(0)
+
+		const noExternalIdClaim = createCountupRevealClaim()
+		const noExternalIdSegment = () => segment('seg-no-external-id', 'part-no-external-id', false, false)
+		const noExternalIdFirst = generateParts(
+			context,
+			noExternalIdSegment(),
+			noExternalIdClaim,
+			createLookSlotSequence()
+		)
+		const noExternalIdRegenerated = generateParts(
+			context,
+			noExternalIdSegment(),
+			noExternalIdClaim,
+			createLookSlotSequence()
+		)
+		expect(revealPieces(noExternalIdFirst.parts[0].pieces)).toHaveLength(1)
+		expect(revealPieces(noExternalIdRegenerated.parts[0].pieces)).toHaveLength(1)
 	})
 
 	it('keeps headline SFX volume defaults independent of the visual-only countup', () => {

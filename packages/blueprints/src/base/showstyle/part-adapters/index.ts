@@ -160,9 +160,10 @@ export function generateParts(
 		intermediateSegment.payload.rank,
 		segmentDeclaredBed
 	)
-	if (intermediateSegment.payload.externalId) {
-		countupRevealClaim.beginSegment(context.rundownId, intermediateSegment.payload.externalId)
-	}
+	countupRevealClaim.beginSegment(
+		context.rundownId,
+		intermediateSegment.payload.externalId ?? intermediateSegment.payload.name ?? ''
+	)
 
 	// Create Segment UserEditOperations:
 	const userEditOperationsOnSegment: UserEditingDefinitionAction[] = [
