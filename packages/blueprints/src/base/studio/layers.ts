@@ -126,6 +126,10 @@ export enum CasparCGLayers {
 	CasparCGAudioBed = 'casparcg_audio_bed',
 	/** Background music bed on PGM — mirrors LED audio bed so PGM consumers hear kolíska. */
 	CasparCGAudioBedPgm = 'casparcg_audio_bed_pgm',
+	/** Countup milestone ticks — dedicated so they never displace the continuous underscore. */
+	CasparCGAudioTick = 'casparcg_audio_tick',
+	/** Countup milestone ticks on PGM — mirrors the LED tick layer. */
+	CasparCGAudioTickPgm = 'casparcg_audio_tick_pgm',
 
 	/** Debug burn-in labels (layer 990) — one mapping per hypercomposed channel. */
 	CasparCGDebugLabelLed = 'casparcg_debug_label_led',

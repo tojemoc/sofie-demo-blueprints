@@ -167,10 +167,11 @@ function isCountupTickObject(obj: TimelineBlueprintExt): boolean {
 }
 
 /**
- * One tick-file PLAY per milestone on both audio-bed layers (the proven
- * headline-SFX path — PGM rides the clean-GFX feed, the LED copy is harmless).
- * Three separate duration-limited objects because one object cannot restart;
- * the layer falls silent between milestones.
+ * One tick-file PLAY per milestone on the dedicated tick layers (same mechanism
+ * as the headline-SFX path — PGM rides the clean-GFX feed, the LED copy is
+ * harmless). Dedicated layers so a 6 s tick never displaces the continuous
+ * underscore on the audio beds. Three separate duration-limited objects because
+ * one object cannot restart; the layer falls silent between milestones.
  */
 function countupTickTimelineObjects(
 	config: StudioConfig,
@@ -178,7 +179,7 @@ function countupTickTimelineObjects(
 ): TimelineBlueprintExt<TSR.TimelineContentCCGMedia>[] {
 	const file = toCasparPlayPath(COUNTUP_TICKS_FILE)
 	const volume = getCountupVolume(config)
-	return [CasparCGLayers.CasparCGAudioBedPgm, CasparCGLayers.CasparCGAudioBed].flatMap((layer) =>
+	return [CasparCGLayers.CasparCGAudioTickPgm, CasparCGLayers.CasparCGAudioTick].flatMap((layer) =>
 		COUNTUP_MILESTONE_SECONDS.map((seconds) =>
 			literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
 				id: '',
@@ -243,8 +244,8 @@ function createCountupPiece(
 		},
 		expectedPackages: [
 			createMediaFileExpectedPackage(context, COUNTUP_TICKS_PACKAGE_FILE, [
-				CasparCGLayers.CasparCGAudioBedPgm,
-				CasparCGLayers.CasparCGAudioBed,
+				CasparCGLayers.CasparCGAudioTickPgm,
+				CasparCGLayers.CasparCGAudioTick,
 			]),
 		],
 		prerollDuration: config.casparcgLatency,
@@ -313,8 +314,31 @@ export function createCountupHoldPiece(
 		sourceLayerId: SourceLayer.CountupHold,
 		outputLayerId: getOutputLayerForSourceLayer(SourceLayer.CountupHold),
 		content: {
-			timelineObjects: [countupTimelineObject('hold')],
+			// Priority-4 EMPTY on the dedicated tick layers: a paused countup must not
+			// tick at later milestones. Safe to hold indefinitely — ticks are the only
+			// media ever PLAYed on these layers, and a hold is rundown-permanent anyway.
+			timelineObjects: [
+				countupTimelineObject('hold'),
+				...countupTickSuppressObjects(),
+			],
 		},
 		prerollDuration: config.casparcgLatency,
 	})
+}
+
+/** Priority-4 EMPTY on both tick layers — suppresses every remaining milestone tick. */
+function countupTickSuppressObjects(): TimelineBlueprintExt<TSR.TimelineContentCCGMedia>[] {
+	return [CasparCGLayers.CasparCGAudioTickPgm, CasparCGLayers.CasparCGAudioTick].map((layer) =>
+		literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
+			id: '',
+			enable: { start: 0 },
+			layer,
+			priority: 4,
+			content: {
+				deviceType: TSR.DeviceType.CASPARCG,
+				type: TSR.TimelineContentTypeCasparCg.MEDIA,
+				file: 'EMPTY',
+			},
+		})
+	)
 }

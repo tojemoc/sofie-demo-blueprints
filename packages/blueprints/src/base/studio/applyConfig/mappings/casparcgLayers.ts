@@ -7,6 +7,8 @@
  */
 export const LedChannelLayers = {
 	AudioBed: 80,
+	/** Countup milestone ticks — beside the bed, never replacing it. */
+	AudioTick: 81,
 	ClipPreview: 100,
 	ClipPlayer: 110,
 	/**
@@ -83,6 +85,8 @@ export const CamIngestChannelLayers = {
 export const PgmChannelLayers = {
 	/** Mirrors LED L80 — same kolíska bed on the PGM channel output. */
 	AudioBed: 80,
+	/** Mirrors LED L81 — countup milestone ticks. */
+	AudioTick: 81,
 	/** Always-live full-channel route from BG A (`route://3`). Cut via opacity/volume. */
 	RouteA: 110,
 	/** Always-live full-channel route from BG B (`route://4`). Cut via opacity/volume. */

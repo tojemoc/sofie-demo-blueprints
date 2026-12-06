@@ -264,6 +264,7 @@ export function getCasparCGMappings(config: BlueprintConfig): BlueprintMappings 
 		),
 		[CasparCGLayers.CasparCGGraphicsStrap]: casparLayerMapping(ledChannel, LedChannelLayers.GraphicsStrap),
 		[CasparCGLayers.CasparCGAudioBed]: casparLayerMapping(ledChannel, LedChannelLayers.AudioBed),
+		[CasparCGLayers.CasparCGAudioTick]: casparLayerMapping(ledChannel, LedChannelLayers.AudioTick),
 
 		// Dual always-live PGM routes (A=110 route://3, B=111 route://4). Takes never
 		// re-PLAY a route producer — they only swap opacity/volume so a one-tick skew
@@ -286,6 +287,7 @@ export function getCasparCGMappings(config: BlueprintConfig): BlueprintMappings 
 		[CasparCGLayers.CasparCGPgmIntroPlayer]: casparLayerMapping(pgmChannel, PgmChannelLayers.IntroOverlay),
 		[CasparCGLayers.CasparCGGraphicsLogo]: casparLayerMapping(pgmChannel, PgmChannelLayers.GraphicsLogo),
 		[CasparCGLayers.CasparCGAudioBedPgm]: casparLayerMapping(pgmChannel, PgmChannelLayers.AudioBed),
+		[CasparCGLayers.CasparCGAudioTickPgm]: casparLayerMapping(pgmChannel, PgmChannelLayers.AudioTick),
 
 		// Sole DeckLink / dshow open — looks sample via route://camIngestChannel on layer 115.
 		[CasparCGLayers.CasparCGPgmCameraIngest]: casparLayerMapping(
