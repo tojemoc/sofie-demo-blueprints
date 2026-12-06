@@ -317,10 +317,7 @@ export function createCountupHoldPiece(
 			// Priority-4 EMPTY on the dedicated tick layers: a paused countup must not
 			// tick at later milestones. Safe to hold indefinitely — ticks are the only
 			// media ever PLAYed on these layers, and a hold is rundown-permanent anyway.
-			timelineObjects: [
-				countupTimelineObject('hold'),
-				...countupTickSuppressObjects(),
-			],
+			timelineObjects: [countupTimelineObject('hold'), ...countupTickSuppressObjects()],
 		},
 		prerollDuration: config.casparcgLatency,
 	})
