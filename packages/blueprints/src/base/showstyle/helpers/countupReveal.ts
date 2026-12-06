@@ -5,13 +5,16 @@ import { TimelineBlueprintExt } from '../../studio/customTypes.js'
 import { StudioConfig } from '../../studio/helpers/config.js'
 import { CasparCGLayers } from '../../studio/layers.js'
 import { getOutputLayerForSourceLayer, SourceLayer } from '../applyconfig/layers.js'
+import { createMediaFileExpectedPackage, toCasparPlayPath } from './mediaPackages.js'
+import { usesVmixProgram } from './visionMixer.js'
 
 /**
  * PGM logo + elapsed-seconds counter — `gfx/logo-counter` HTML template on the
  * logo layer. Not in baseline: CG ADD starts hidden on the first DoubleBox Take
  * ({@link createCountupRevealPiece}) so headlines / L3D-mod never show it; a CG
- * UPDATE reveals it from the right at the wipe cover cut. Further UPDATEs carry
- * exact `seconds` values at the elapsed-time milestones below.
+ * UPDATE reveals it from the right when the wipe ends, together with the first
+ * L3D-tema. Further UPDATEs carry exact `seconds` values at the elapsed-time
+ * milestones below, each with a counting tick on the audio-bed layers.
  */
 export const PGM_COUNTUP_TEMPLATE = 'gfx/logo-counter'
 /** Compatibility export for older imports; this is now a template path, not a media file. */
@@ -21,6 +24,26 @@ export const PGM_COUNTUP_FILE = PGM_COUNTUP_TEMPLATE
 export const COUNTUP_MILESTONE_SECONDS = [100, 200, 300] as const
 /** The template counts up for this long after each milestone UPDATE. */
 export const COUNTUP_COUNTER_WINDOW_SECONDS = 5
+
+/** Counting ticks under each milestone — disk: `assets/countup_ticks.wav` (5 ticks at 0–4 s). */
+export const COUNTUP_TICKS_FILE = 'assets/countup_ticks'
+/** Package Manager path must include the real `.wav` (extensionless assets/* default to `.mov`). */
+const COUNTUP_TICKS_PACKAGE_FILE = 'assets/countup_ticks.wav'
+/** How long each milestone's tick file occupies the audio-bed layers. */
+export const COUNTUP_TICK_DURATION_MS = 6000
+
+/**
+ * Studio `audioLevels.countupVolume` (0–1 Caspar mixer) for the counting ticks.
+ * vMix-program studios default to 0.5 (the ticks ride the clean-GFX feed into
+ * vMix and read loud); other studios default to 1.
+ */
+export function getCountupVolume(config: StudioConfig): number {
+	const raw = config.audioLevels?.countupVolume
+	if (typeof raw === 'number' && Number.isFinite(raw)) {
+		return Math.min(1, Math.max(0, raw))
+	}
+	return usesVmixProgram(config) ? 0.5 : 1
+}
 
 /** Per-generation claim — one reveal per rundown, re-emitted when its owning segment regenerates. */
 export interface CountupRevealClaim {
@@ -135,6 +158,48 @@ function countupRevealKeyframes(revealOffsetMs = 0): CountupTemplateKeyframes {
 	]
 }
 
+/** True for the counting-tick media objects, so the wipe-end retime can rebuild them. */
+function isCountupTickObject(obj: TimelineBlueprintExt): boolean {
+	const content = obj.content as TSR.TimelineContentCCGMedia
+	return (
+		content?.type === TSR.TimelineContentTypeCasparCg.MEDIA && content.file === toCasparPlayPath(COUNTUP_TICKS_FILE)
+	)
+}
+
+/**
+ * One tick-file PLAY per milestone on both audio-bed layers (the proven
+ * headline-SFX path — PGM rides the clean-GFX feed, the LED copy is harmless).
+ * Three separate duration-limited objects because one object cannot restart;
+ * the layer falls silent between milestones.
+ */
+function countupTickTimelineObjects(
+	config: StudioConfig,
+	revealOffsetMs: number
+): TimelineBlueprintExt<TSR.TimelineContentCCGMedia>[] {
+	const file = toCasparPlayPath(COUNTUP_TICKS_FILE)
+	const volume = getCountupVolume(config)
+	return [CasparCGLayers.CasparCGAudioBedPgm, CasparCGLayers.CasparCGAudioBed].flatMap((layer) =>
+		COUNTUP_MILESTONE_SECONDS.map((seconds) =>
+			literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
+				id: '',
+				enable: {
+					start: Math.max(0, Math.floor(revealOffsetMs + seconds * 1000)),
+					duration: COUNTUP_TICK_DURATION_MS,
+				},
+				layer,
+				priority: 2,
+				content: {
+					deviceType: TSR.DeviceType.CASPARCG,
+					type: TSR.TimelineContentTypeCasparCg.MEDIA,
+					file,
+					loop: false,
+					mixer: { volume },
+				},
+			})
+		)
+	)
+}
+
 /** Timeline object for the reveal copy or the pause-hold override. */
 function countupTimelineObject(mode: 'reveal' | 'hold'): CountupTemplateTimelineObject {
 	const hidden = mode === 'reveal'
@@ -156,7 +221,7 @@ function countupTimelineObject(mode: 'reveal' | 'hold'): CountupTemplateTimeline
 
 /** Shared piece factory for the reveal copy. */
 function createCountupPiece(
-	_context: ICommonContext,
+	context: ICommonContext,
 	config: StudioConfig,
 	partExternalId: string,
 	mode: 'reveal',
@@ -174,16 +239,22 @@ function createCountupPiece(
 		sourceLayerId: SourceLayer.Logo,
 		outputLayerId: getOutputLayerForSourceLayer(SourceLayer.Logo),
 		content: {
-			timelineObjects: [countupTimelineObject(mode)],
+			timelineObjects: [countupTimelineObject(mode), ...countupTickTimelineObjects(config, 0)],
 		},
+		expectedPackages: [
+			createMediaFileExpectedPackage(context, COUNTUP_TICKS_PACKAGE_FILE, [
+				CasparCGLayers.CasparCGAudioBedPgm,
+				CasparCGLayers.CasparCGAudioBed,
+			]),
+		],
 		prerollDuration: config.casparcgLatency,
 	})
 }
 
 /**
  * Add `gfx/logo-counter` hidden on first DoubleBox Take. On wiped Takes
- * {@link delayCountupRevealToWipeCut} moves the reveal UPDATE to the cover cut;
- * the template then animates in from the right.
+ * {@link delayCountupRevealToWipeEnd} moves the reveal UPDATE to the end of the
+ * wipe; the template then animates in from the right with the first L3D-tema.
  */
 export function createCountupRevealPiece(
 	context: ICommonContext,
@@ -196,24 +267,27 @@ export function createCountupRevealPiece(
 
 /**
  * Wiped first-DoubleBox: ADD the template from Take (piece stays at 0), but send
- * the reveal UPDATE and milestone schedule from the cover cut. The piece remains
- * relative to Take, so milestone keyframes must include the wipe offset.
+ * the reveal UPDATE, milestone schedule and counting ticks from the end of the
+ * wipe — the sting is fully done and the first L3D-tema enters at the same
+ * moment. The piece remains relative to Take, so milestone keyframes and tick
+ * starts must include the wipe offset.
  */
-export function delayCountupRevealToWipeCut(
-	pieces: IBlueprintPiece[],
-	wipeCutPointMs: number,
-	_config: StudioConfig
-): void {
-	const revealAtMs = Math.max(0, Math.floor(wipeCutPointMs))
+export function delayCountupRevealToWipeEnd(pieces: IBlueprintPiece[], wipeEndMs: number, config: StudioConfig): void {
+	const revealAtMs = Math.max(0, Math.floor(wipeEndMs))
 	for (const piece of pieces) {
 		if (!piece.externalId?.endsWith('_countup_reveal')) continue
 		piece.enable = { start: 0 }
-		for (const obj of piece.content.timelineObjects ?? []) {
+		const timelineObjects = piece.content.timelineObjects ?? []
+		for (const obj of timelineObjects) {
 			if (String(obj.layer) !== (CasparCGLayers.CasparCGGraphicsLogo as string)) continue
 			const content = obj.content as TSR.TimelineContentCCGTemplate
 			if (content.type !== TSR.TimelineContentTypeCasparCg.TEMPLATE) continue
 			;(obj as CountupTemplateTimelineObject).keyframes = countupRevealKeyframes(revealAtMs)
 		}
+		piece.content.timelineObjects = [
+			...timelineObjects.filter((obj) => !isCountupTickObject(obj as TimelineBlueprintExt)),
+			...countupTickTimelineObjects(config, revealAtMs),
+		]
 	}
 }
 

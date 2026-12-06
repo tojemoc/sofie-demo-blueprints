@@ -7,7 +7,7 @@ import {
 	beginCountupRevealGeneration,
 	createCountupRevealClaim,
 	createCountupRevealPiece,
-	delayCountupRevealToWipeCut,
+	delayCountupRevealToWipeEnd,
 	getCountupRevealClaimForGeneration,
 	resetCountupRevealGenerationForTests,
 } from '../base/showstyle/helpers/countupReveal.js'
@@ -29,7 +29,7 @@ describe('countupReveal claim', () => {
 		const ctx = new PartContext(mockSegmentContext(), 'part-db-1')
 		const reveal = createCountupRevealPiece(ctx, hybridCasparConfig, 'part-db-1')
 		expect(reveal.enable).toEqual({ start: 0 })
-		delayCountupRevealToWipeCut([reveal], 380, hybridCasparConfig)
+		delayCountupRevealToWipeEnd([reveal], 380, hybridCasparConfig)
 		expect(reveal.enable).toEqual({ start: 0 })
 		const tl = reveal.content.timelineObjects?.[0]
 		const content = tl?.content as TSR.TimelineContentCCGTemplate
@@ -40,7 +40,7 @@ describe('countupReveal claim', () => {
 		expect(tl?.keyframes?.[0]?.content).toMatchObject({ data: { hidden: false, showCounter: false } })
 		expect(tl?.keyframes?.[1]?.enable).toEqual({ start: 100380 })
 		expect(tl?.keyframes?.[1]?.content).toMatchObject({ data: { seconds: 100, showCounter: true } })
-		delayCountupRevealToWipeCut([reveal], 1100, hybridCasparConfig)
+		delayCountupRevealToWipeEnd([reveal], 1100, hybridCasparConfig)
 		expect(reveal.enable).toEqual({ start: 0 })
 		expect(reveal.content.timelineObjects?.[0]?.keyframes?.[0]?.enable).toEqual({ start: 1100 })
 		expect(reveal.content.timelineObjects?.[0]?.keyframes?.[1]?.enable).toEqual({ start: 101100 })

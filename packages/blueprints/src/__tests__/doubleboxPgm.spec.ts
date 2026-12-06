@@ -278,7 +278,7 @@ describe('DoubleBox PGM ILU above CAM', () => {
 			(piece) => piece.externalId === 'part-tema-1-1-ilu-fico-tarabu_countup_reveal'
 		)
 		expect(countupReveal?.lifespan).toBe(PieceLifespan.OutOnRundownEnd)
-		// Wiped first DoubleBox: hidden CG ADD from Take, reveal UPDATE at cover cut.
+		// Wiped first DoubleBox: hidden CG ADD from Take, reveal UPDATE when the wipe ends.
 		expect(countupReveal?.enable).toEqual({ start: 0 })
 		const countupTl = countupReveal?.content.timelineObjects?.[0]
 		expect(countupTl?.layer).toBe(CasparCGLayers.CasparCGGraphicsLogo)
@@ -287,11 +287,16 @@ describe('DoubleBox PGM ILU above CAM', () => {
 			name: 'gfx/logo-counter',
 			data: { hidden: true, showCounter: false },
 		})
-		expect(countupTl?.keyframes?.[0]?.enable).toEqual({ start: WIPE_AIR_CUT_MS })
+		expect(countupTl?.keyframes?.[0]?.enable).toEqual({ start: 2500 })
 		expect(countupTl?.keyframes?.[0]?.content).toMatchObject({
 			data: { hidden: false, showCounter: false },
 		})
-		expect(countupTl?.keyframes?.[1]?.enable).toEqual({ start: WIPE_AIR_CUT_MS + 100000 })
+		expect(countupTl?.keyframes?.[1]?.enable).toEqual({ start: 102500 })
+		const countupTicks = (countupReveal?.content.timelineObjects ?? []).filter(
+			(obj) => (obj.content as TSR.TimelineContentCCGMedia).file === 'assets/countup_ticks'
+		)
+		expect(countupTicks.length).toBeGreaterThan(0)
+		expect(countupTicks[0]?.enable).toMatchObject({ start: 102500 })
 		expect(countupTl?.keyframes?.[1]?.content).toMatchObject({
 			data: { seconds: 100, showCounter: true },
 		})
@@ -316,10 +321,8 @@ describe('DoubleBox PGM ILU above CAM', () => {
 					(kf.content as { mixer?: { opacity?: number } } | undefined)?.mixer?.opacity === 1
 			)
 		).toBe(true)
-		// Overlay from Take; countup hot-PLAY + route share the cover instant.
-		expect(countupTl?.keyframes?.[0]?.enable).toEqual({
-			start: routeSwitchStartMs(wipe ?? {}),
-		})
+		// Overlay from Take; countup reveal lands at the wipe end (2500), after the route cut.
+		expect(countupTl?.keyframes?.[0]?.enable).toEqual({ start: 2500 })
 		expect(wipe?.content).toMatchObject({
 			type: TSR.TimelineContentTypeCasparCg.MEDIA,
 			file: 'route://3',
