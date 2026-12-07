@@ -37,7 +37,7 @@ import {
 	WIPE_FRAME_MS,
 	wipePlayoutLatencyFromConfig,
 } from './clips.js'
-import { delayCountupRevealToWipeCut } from './countupReveal.js'
+import { delayCountupRevealToWipeEnd } from './countupReveal.js'
 import { DOUBLEBOX_LOOP_FILE } from './doubleboxLoop.js'
 import { createFullBgLoopPiece } from './fullBgLoop.js'
 import {
@@ -1152,10 +1152,11 @@ export function finalizeHypercomposedPart(
 		} else {
 			muteEditorialClipAudioDuringWipe(pieces, stingCoverMs)
 		}
-		// Countup reveal must land under the cover with the route cut — not at Take
-		// (AMCP showed PLAY countup → route:// → wipe first-frame when reveal was at 0).
-		// Leave-weather uses wipeRouteCutMs so the countup appears with the (lagged) route.
-		delayCountupRevealToWipeCut(pieces, wipeRouteCutMs, config)
+		// Countup reveal must land when the sting is fully done — not at Take (AMCP
+		// showed PLAY countup → route:// → wipe first-frame when reveal was at 0) and
+		// not at the cover cut, where it led the first L3D-tema by ~2 s on air. The
+		// tema enters as the wipe ends, so the countup joins it from the right there.
+		delayCountupRevealToWipeEnd(pieces, stingCoverMs, config)
 	} else if (previousLookSlot !== undefined) {
 		// Hard cut (same-slot or cross-slot): hold previous look past the incoming
 		// delay so Caspar cold-PLAY cannot open a black / bg_loop seam. Keepalive
