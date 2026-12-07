@@ -212,6 +212,28 @@ describe('gfx/headline ILU expectedPackages', () => {
 		expect(expectedPackage?.sideEffect).toEqual({})
 	})
 
+	it('recognizes non-canonical headline clip names as ILU media', () => {
+		const result = parseGraphicsFromObjects(
+			hybridCasparConfig,
+			[
+				{
+					id: 'headline-normalized',
+					objectType: ObjectType.Graphic,
+					clipName: ' GFX/HEADLINE ',
+					objectTime: 0,
+					duration: 5000,
+					isAdlib: false,
+					attributes: { iluFile: 'clips/foo.mp4' },
+				},
+			],
+			context
+		)
+
+		expect(
+			result.pieces[0]?.content.timelineObjects?.some((obj) => obj.layer === CasparCGLayers.CasparCGIluPlayer)
+		).toBe(true)
+	})
+
 	it('does not emit expectedPackages without iluFile', () => {
 		const result = parseGraphicsFromObjects(
 			hybridCasparConfig,
