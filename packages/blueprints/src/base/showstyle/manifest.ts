@@ -26,12 +26,21 @@ import { getSegment } from './getSegment.js'
 import { getShowStyleVariantId } from './getShowStyleVariantId.js'
 import { isOutroVideoFile } from './helpers/clips.js'
 import { parseConfig, ShowStyleConfig } from './helpers/config.js'
-import { COUNTUP_HOLD_EXTERNAL_ID_SUFFIX, createCountupHoldPiece } from './helpers/countupReveal.js'
+import {
+	COUNTUP_HOLD_EXTERNAL_ID_SUFFIX,
+	COUNTUP_REVEAL_EXTERNAL_ID_SUFFIX,
+	createCountupHoldPiece,
+	retimeCountupRevealPieceForShowClock,
+} from './helpers/countupReveal.js'
 import { armIdleLookPreviewForNext, armLastHeadlineHoldForNext } from './helpers/pgmLook.js'
 import { createVmixRecordingPiece, createVmixRecordingStopPiece } from './helpers/studioCalibration.js'
 import { getRundown } from './rundown/index.js'
 import { syncIngestUpdateToPartInstance } from './syncIngestUpdateToPartInstance.js'
 import { validateConfig } from './validateConfig.js'
+import type { CountupRevealRetimeOptions } from './helpers/countupReveal.js'
+
+/** Ignore correction differences within one 25 fps frame; larger differences are retimed exactly. */
+const COUNTUP_TIMING_CORRECTION_DEADBAND_MS = 40
 
 export const baseManifest: Omit<ShowStyleBlueprintManifest<ShowStyleConfig>, 'blueprintId' | 'configPresets'> = {
 	/** The type of this blueprint */
@@ -88,6 +97,24 @@ export const baseManifest: Omit<ShowStyleBlueprintManifest<ShowStyleConfig>, 'bl
 		// Noop
 	},
 	/**
+	 * Refine the countup zero point once playout reports the first taken part.
+	 * `onTake` only has the callback execution time; this replaces it with the
+	 * same gateway-reported clock used later for the first DoubleBox correction.
+	 */
+	onTimelineGenerate: async (context, timeline, playoutPersistentState) => {
+		const playoutState = playoutPersistentState as BlueprintPlayoutPersistentStore<SpravyPlayoutState>
+		const firstTakePartInstanceId = playoutState.getKey('countupFirstTakePartInstanceId')
+		const reportedStartedPlayback = context.currentPartInstance?.timings?.reportedStartedPlayback
+		if (
+			context.currentPartInstance?._id === firstTakePartInstanceId &&
+			typeof reportedStartedPlayback === 'number' &&
+			playoutState.getKey('countupStartedAt') !== reportedStartedPlayback
+		) {
+			playoutState.setKey('countupStartedAt', reportedStartedPlayback)
+		}
+		return { timeline }
+	},
+	/**
 	 * Called during a Take — 'next' is the part being taken. On the first
 	 * on-air Take of a vMix studio, insert the OutOnRundownEnd
 	 * `RECORDING { on: true }` piece into the taken part so recording starts
@@ -109,6 +136,18 @@ export const baseManifest: Omit<ShowStyleBlueprintManifest<ShowStyleConfig>, 'bl
 		const config = parseConfig(context).studio
 		const playoutState = playoutPersistentState as BlueprintPlayoutPersistentStore<SpravyPlayoutState>
 		const nextPartInstance = await context.getPartInstance('next')
+		if (!context.isRehearsal) {
+			const now = context.getCurrentTime()
+			let countupStartedAt = playoutState.getKey('countupStartedAt')
+			if (typeof countupStartedAt !== 'number') {
+				countupStartedAt = now
+				playoutState.setKey('countupStartedAt', countupStartedAt)
+				if (nextPartInstance?._id) playoutState.setKey('countupFirstTakePartInstanceId', nextPartInstance._id)
+			}
+			playoutState.setKey('countupLastTakeAt', now)
+			if (nextPartInstance?._id) playoutState.setKey('countupLastTakePartInstanceId', nextPartInstance._id)
+			await retimeCountupRevealPieces(context, config, Math.max(0, now - countupStartedAt))
+		}
 		// Out-of-order navigation latched earlier: keep the countup paused here too
 		// (covers nexts that were already selected before the flag was set).
 		if (playoutState.getKey('countupPaused')) {
@@ -147,6 +186,38 @@ export const baseManifest: Omit<ShowStyleBlueprintManifest<ShowStyleConfig>, 'bl
 		// latch requires an on-air current part — never freeze an unstarted show.
 		const currentPartInstance = await context.getPartInstance('current')
 		const nextPartInstance = await context.getPartInstance('next')
+		const countupStartedAt = playoutState.getKey('countupStartedAt')
+		const reportedCurrentStart = currentPartInstance?.timings?.reportedStartedPlayback
+		if (
+			currentPartInstance &&
+			!currentPartInstance.rehearsal &&
+			typeof countupStartedAt === 'number' &&
+			typeof reportedCurrentStart === 'number' &&
+			playoutState.getKey('countupExactCorrectedPartInstanceId') !== currentPartInstance._id
+		) {
+			const corrected = await retimeCountupRevealPieces(
+				context,
+				config,
+				Math.max(0, reportedCurrentStart - countupStartedAt),
+				'current',
+				{
+					preserveScheduledThroughMs: Math.max(0, context.getCurrentTime() - reportedCurrentStart),
+					changeDeadbandMs: COUNTUP_TIMING_CORRECTION_DEADBAND_MS,
+				}
+			)
+			if (corrected) playoutState.setKey('countupExactCorrectedPartInstanceId', currentPartInstance._id)
+		}
+		if (nextPartInstance && !nextPartInstance.rehearsal && typeof countupStartedAt === 'number') {
+			const predictedElapsed = predictedShowElapsedAtAutoNextStart(
+				currentPartInstance,
+				countupStartedAt,
+				playoutState.getKey('countupLastTakeAt'),
+				playoutState.getKey('countupLastTakePartInstanceId')
+			)
+			if (predictedElapsed !== undefined) {
+				await retimeCountupRevealPieces(context, config, predictedElapsed)
+			}
+		}
 		if (context.manuallySelected) {
 			// Latch only when the selection breaks the story order — re-affirming the
 			// auto-selected natural next (recorded below) must not freeze the loop.
@@ -186,10 +257,56 @@ export const baseManifest: Omit<ShowStyleBlueprintManifest<ShowStyleConfig>, 'bl
 
 interface SpravyPlayoutState {
 	vmixRecordingStarted?: boolean
+	countupStartedAt?: number
+	countupFirstTakePartInstanceId?: string
+	countupLastTakeAt?: number
+	countupLastTakePartInstanceId?: string
+	countupExactCorrectedPartInstanceId?: string
 	/** Latched by `manuallySelected` onSetAsNext — holds `gfx/logo-counter` for the rest of the show. */
 	countupPaused?: boolean
 	/** Underlying Part id of the last auto-selected natural next — a manual selection differing from it breaks order. */
 	expectedNextPartId?: string
+}
+
+async function retimeCountupRevealPieces(
+	context: Pick<IOnSetAsNextContext, 'getPieceInstances' | 'updatePieceInstance'> & ICommonContext,
+	studioConfig: StudioConfig,
+	showElapsedAtPartStartMs: number,
+	part: 'current' | 'next' = 'next',
+	options?: CountupRevealRetimeOptions
+): Promise<boolean> {
+	const pieceInstances = await context.getPieceInstances(part)
+	let foundRevealPiece = false
+	for (const instance of pieceInstances) {
+		if (!instance.piece.externalId?.endsWith(COUNTUP_REVEAL_EXTERNAL_ID_SUFFIX)) continue
+		if (instance.infinite?.fromPreviousPart) continue
+		foundRevealPiece = true
+		const retimed = retimeCountupRevealPieceForShowClock(
+			instance.piece,
+			studioConfig,
+			showElapsedAtPartStartMs,
+			options
+		)
+		if (retimed !== instance.piece) await context.updatePieceInstance(instance._id, { content: retimed.content })
+	}
+	return foundRevealPiece
+}
+
+function predictedShowElapsedAtAutoNextStart(
+	currentPartInstance: IBlueprintPartInstance | undefined,
+	countupStartedAt: number,
+	lastTakeAt: number | undefined,
+	lastTakePartInstanceId: string | undefined
+): number | undefined {
+	if (!currentPartInstance?.part.autoNext) return undefined
+	const startedPlayback =
+		currentPartInstance.timings?.plannedStartedPlayback ??
+		(currentPartInstance._id === lastTakePartInstanceId ? lastTakeAt : undefined)
+	const expectedDuration = currentPartInstance.part.expectedDuration
+	if (typeof startedPlayback !== 'number' || typeof expectedDuration !== 'number' || expectedDuration <= 0) {
+		return undefined
+	}
+	return Math.max(0, startedPlayback + expectedDuration - countupStartedAt)
 }
 
 /**
