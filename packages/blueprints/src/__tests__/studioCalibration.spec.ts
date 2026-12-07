@@ -1,15 +1,21 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
 	BlueprintPlayoutPersistentStore,
 	IBlueprintPiece,
 	IOnSetAsNextContext,
 	IOnTakeContext,
+	ITimelineEventContext,
 	PieceLifespan,
 	TSR,
 } from '@sofie-automation/blueprints-integration'
 
 import { SourceLayer } from '../base/showstyle/applyconfig/layers.js'
+import {
+	createCountupRevealPiece,
+	delayCountupRevealToWipeEnd,
+	retimeCountupRevealPieceForShowClock,
+} from '../base/showstyle/helpers/countupReveal.js'
 import {
 	CALIBRATION_FRAME_FILE,
 	createStudioCalibrationClearPiece,
@@ -203,6 +209,7 @@ describe('vMix recording', () => {
 			getStudioConfig: () => ({ studio: config }),
 			getShowStyleConfig: () => ({ dvePresets: {} }),
 			getHashId: (origin: string) => `hash_${origin}`,
+			getCurrentTime: () => Date.now(),
 			isRehearsal,
 			getPartInstance: async (_part: 'current' | 'next') => ({ rehearsal: isRehearsal, part: {} }),
 			getPieceInstances: async (_part: 'current' | 'next') =>
@@ -372,6 +379,7 @@ describe('vMix recording', () => {
 			const context = {
 				getStudioConfig: () => ({ studio: vmixStudioConfig }),
 				getShowStyleConfig: () => ({ dvePresets: {} }),
+				getCurrentTime: () => Date.now(),
 				getPartInstance: async () => ({ rehearsal: false, part: { expectedDuration: 6500 } }),
 				getPieceInstances: async () => nextPieces,
 				/** Records the piece and reflects it in `nextPieces` for later calls. */
@@ -443,6 +451,251 @@ describe('vMix recording', () => {
 		)
 		await baseManifest.onSetAsNext?.(namedOutro.context, makePersistentState({ vmixRecordingStarted: true }))
 		expect(namedOutro.inserted[0]?.enable).toEqual({ start: 0, duration: 6500 })
+	})
+})
+
+describe('countup show clock', () => {
+	const makePersistentState = (initial: Record<string, unknown> = {}) => {
+		const store = { ...initial }
+		return {
+			store,
+			state: {
+				getKey: (key: string) => store[key],
+				setKey: (key: string, value: unknown) => {
+					store[key] = value
+				},
+			} as unknown as BlueprintPlayoutPersistentStore<unknown> & { getKey: (key: string) => unknown },
+		}
+	}
+
+	const makeRevealInstance = () => {
+		const piece = createCountupRevealPiece(mockSegmentContext(), hybridCasparConfig, 'part-db-1')
+		delayCountupRevealToWipeEnd([piece], 2500, hybridCasparConfig)
+		return {
+			_id: 'countup-piece-instance',
+			partInstanceId: 'part-instance',
+			infinite: { infiniteInstanceIndex: 0, fromPreviousPart: false },
+			piece: { ...piece, _id: 'countup-piece' },
+		}
+	}
+
+	const keyframeStarts = (content: IBlueprintPiece['content'] | undefined) => {
+		const templateObject = content?.timelineObjects?.find(
+			(obj) => obj.layer === CasparCGLayers.CasparCGGraphicsLogo
+		)
+		return (templateObject?.keyframes ?? []).map((keyframe) => (keyframe.enable as { start: number }).start)
+	}
+
+	it('onTake retimes the reveal piece to the first-Take zero point', async () => {
+		vi.useFakeTimers()
+		try {
+			const firstTakeAt = 1_700_000_000_000
+			vi.setSystemTime(firstTakeAt + 38770)
+			const { state } = makePersistentState({ countupStartedAt: firstTakeAt })
+			const instance = makeRevealInstance()
+			const continuation = {
+				...makeRevealInstance(),
+				_id: 'continued-countup-piece-instance',
+				infinite: { infiniteInstanceIndex: 1, fromPreviousPart: true },
+			}
+			const updates: Array<{ id: string; piece: Partial<IBlueprintPiece> }> = []
+			const context = {
+				getStudioConfig: () => ({ studio: hybridCasparConfig }),
+				getShowStyleConfig: () => ({ dvePresets: {} }),
+				getHashId: (origin: string) => `hash_${origin}`,
+				getCurrentTime: () => Date.now(),
+				isRehearsal: false,
+				getPartInstance: async () => ({ _id: 'taken-part-instance', rehearsal: false, part: {} }),
+				getPieceInstances: async () => [continuation, instance],
+				updatePieceInstance: async (id: string, piece: Partial<IBlueprintPiece>) => {
+					updates.push({ id, piece })
+					return {}
+				},
+				insertPiece: async () => ({}),
+			} as unknown as IOnTakeContext
+
+			await baseManifest.onTake?.(context, state)
+
+			expect(updates).toHaveLength(1)
+			expect(updates[0].id).toBe('countup-piece-instance')
+			expect(keyframeStarts(updates[0].piece.content)).toEqual([2500, 61230, 161230, 261230])
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('onSetAsNext pre-retimes an auto-nexted reveal before Core writes the first part start time', async () => {
+		const { hypercomposed: _hypercomposed, ...casparcgWithoutHypercomposed } = hybridCasparConfig.casparcg
+		const config: StudioConfig = { ...hybridCasparConfig, casparcg: casparcgWithoutHypercomposed }
+		const firstTakeAt = 1_700_000_000_000
+		const { state } = makePersistentState({
+			countupStartedAt: firstTakeAt,
+			countupLastTakeAt: firstTakeAt,
+			countupLastTakePartInstanceId: 'current-part-instance',
+		})
+		const instance = makeRevealInstance()
+		const updates: Array<{ id: string; piece: Partial<IBlueprintPiece> }> = []
+		const currentPartInstance = {
+			_id: 'current-part-instance',
+			rehearsal: false,
+			part: { _id: 'current-part', autoNext: true, expectedDuration: 5000 },
+		}
+		const context = {
+			manuallySelected: false,
+			getStudioConfig: () => ({ studio: config }),
+			getShowStyleConfig: () => ({ dvePresets: {} }),
+			getHashId: (origin: string) => `hash_${origin}`,
+			getPartInstance: async (part: 'current' | 'next') =>
+				part === 'current'
+					? currentPartInstance
+					: { _id: 'next-part-instance', rehearsal: false, part: { _id: 'next-part' } },
+			getPieceInstances: async () => [instance],
+			updatePieceInstance: async (id: string, piece: Partial<IBlueprintPiece>) => {
+				updates.push({ id, piece })
+				return {}
+			},
+			insertPiece: async () => ({}),
+		} as unknown as IOnSetAsNextContext
+
+		await baseManifest.onSetAsNext?.(context, state)
+
+		expect(updates).toHaveLength(1)
+		expect(keyframeStarts(updates[0].piece.content)).toEqual([2500, 95000, 195000, 295000])
+	})
+
+	it('refines the countup zero point from the first Take part report', async () => {
+		const callbackTimeZero = 1_700_000_000_000
+		const reportedFirstStart = callbackTimeZero - 650
+		const { state } = makePersistentState({
+			countupStartedAt: callbackTimeZero,
+			countupFirstTakePartInstanceId: 'first-take-instance',
+		})
+		const timeline = [{ id: 'sentinel' }] as never[]
+		const context = {
+			currentPartInstance: {
+				_id: 'first-take-instance',
+				timings: { reportedStartedPlayback: reportedFirstStart },
+			},
+		} as unknown as ITimelineEventContext
+
+		const result = await baseManifest.onTimelineGenerate?.(context, timeline, state, undefined, [])
+
+		expect(state.getKey('countupStartedAt')).toBe(reportedFirstStart)
+		expect(result?.timeline).toBe(timeline)
+
+		const otherPartContext = {
+			currentPartInstance: {
+				_id: 'other-instance',
+				timings: { reportedStartedPlayback: reportedFirstStart + 10000 },
+			},
+		} as unknown as ITimelineEventContext
+		await baseManifest.onTimelineGenerate?.(otherPartContext, timeline, state, undefined, [])
+		expect(state.getKey('countupStartedAt')).toBe(reportedFirstStart)
+	})
+
+	it('exactly corrects the auto-nexted reveal from the reported part start, preserving fired milestones', async () => {
+		const { hypercomposed: _hypercomposed, ...casparcgWithoutHypercomposed } = hybridCasparConfig.casparcg
+		const config: StudioConfig = { ...hybridCasparConfig, casparcg: casparcgWithoutHypercomposed }
+		const firstTakeReportedAt = 1_700_000_000_000
+		const reportedCurrentStart = firstTakeReportedAt + 99700
+		const plannedCurrentStart = reportedCurrentStart - 100
+		const now = reportedCurrentStart + 250
+		const { state } = makePersistentState({ countupStartedAt: firstTakeReportedAt })
+
+		// Hard-cut reveal: the wrongly predicted 100 s milestone has already fired
+		// at 300 ms, so the exact 400 ms position must not replace it and replay the tick.
+		const hardCutPiece = createCountupRevealPiece(mockSegmentContext(), config, 'part-db-1')
+		const predictedPiece = retimeCountupRevealPieceForShowClock(hardCutPiece, config, 99700)
+		const instance = {
+			...makeRevealInstance(),
+			piece: { ...predictedPiece, _id: 'countup-piece' },
+		}
+		const updates: Array<{ id: string; piece: Partial<IBlueprintPiece> }> = []
+		const context = {
+			manuallySelected: false,
+			getStudioConfig: () => ({ studio: config }),
+			getShowStyleConfig: () => ({ dvePresets: {} }),
+			getHashId: (origin: string) => `hash_${origin}`,
+			getCurrentTime: () => now,
+			getPartInstance: async (part: 'current' | 'next') =>
+				part === 'current'
+					? {
+							_id: 'db-part-instance',
+							rehearsal: false,
+							part: { _id: 'db-part' },
+							timings: {
+								reportedStartedPlayback: reportedCurrentStart,
+								plannedStartedPlayback: plannedCurrentStart,
+							},
+						}
+					: { _id: 'next-part-instance', rehearsal: false, part: { _id: 'next-part' } },
+			getPieceInstances: async (part: 'current' | 'next') => (part === 'current' ? [instance] : []),
+			updatePieceInstance: async (id: string, piece: Partial<IBlueprintPiece>) => {
+				updates.push({ id, piece })
+				return {}
+			},
+			insertPiece: async () => ({}),
+		} as unknown as IOnSetAsNextContext
+
+		await baseManifest.onSetAsNext?.(context, state)
+
+		expect(updates).toHaveLength(1)
+		expect(updates[0].id).toBe('countup-piece-instance')
+		expect(keyframeStarts(updates[0].piece.content)).toEqual([0, 300, 100400, 200400])
+		const templateObject = updates[0].piece.content?.timelineObjects?.find(
+			(obj) => obj.layer === CasparCGLayers.CasparCGGraphicsLogo
+		)
+		expect(templateObject?.content).toMatchObject({
+			type: TSR.TimelineContentTypeCasparCg.TEMPLATE,
+			templateType: 'html',
+			name: 'gfx/logo-counter',
+			useStopCommand: true,
+		})
+		expect(state.getKey('countupExactCorrectedPartInstanceId')).toBe('db-part-instance')
+
+		await baseManifest.onSetAsNext?.(context, state)
+		expect(updates).toHaveLength(1)
+	})
+
+	it('skips the on-air piece rewrite when the exact correction is within one frame', async () => {
+		const { hypercomposed: _hypercomposed, ...casparcgWithoutHypercomposed } = hybridCasparConfig.casparcg
+		const config: StudioConfig = { ...hybridCasparConfig, casparcg: casparcgWithoutHypercomposed }
+		const firstTakeReportedAt = 1_700_000_000_000
+		const reportedCurrentStart = firstTakeReportedAt + 38750
+		const { state } = makePersistentState({ countupStartedAt: firstTakeReportedAt })
+		const predictedPiece = retimeCountupRevealPieceForShowClock(makeRevealInstance().piece, config, 38770)
+		const instance = {
+			...makeRevealInstance(),
+			piece: { ...predictedPiece, _id: 'countup-piece' },
+		}
+		const updates: Array<{ id: string; piece: Partial<IBlueprintPiece> }> = []
+		const context = {
+			manuallySelected: false,
+			getStudioConfig: () => ({ studio: config }),
+			getShowStyleConfig: () => ({ dvePresets: {} }),
+			getHashId: (origin: string) => `hash_${origin}`,
+			getCurrentTime: () => reportedCurrentStart + 100,
+			getPartInstance: async (part: 'current' | 'next') =>
+				part === 'current'
+					? {
+							_id: 'db-part-instance',
+							rehearsal: false,
+							part: { _id: 'db-part' },
+							timings: { reportedStartedPlayback: reportedCurrentStart },
+						}
+					: { _id: 'next-part-instance', rehearsal: false, part: { _id: 'next-part' } },
+			getPieceInstances: async (part: 'current' | 'next') => (part === 'current' ? [instance] : []),
+			updatePieceInstance: async (id: string, piece: Partial<IBlueprintPiece>) => {
+				updates.push({ id, piece })
+				return {}
+			},
+			insertPiece: async () => ({}),
+		} as unknown as IOnSetAsNextContext
+
+		await baseManifest.onSetAsNext?.(context, state)
+
+		expect(updates).toHaveLength(0)
+		expect(state.getKey('countupExactCorrectedPartInstanceId')).toBe('db-part-instance')
 	})
 })
 
