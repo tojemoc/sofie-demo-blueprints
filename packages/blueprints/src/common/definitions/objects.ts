@@ -94,14 +94,11 @@ export type GraphicObjectAttributes = {
 	sourceEnabled?: boolean | string
 	iluFile?: string
 	/**
-	 * ILU prerendered/bypass:
-	 * - true → Caspar PLAY of alpha .mov FILL 0 0 1 1 (fullscreen), no HTML headline chrome
-	 * - false/absent → Caspar PLAY of 16:9 mp4 cropped into the ILU slot + HTML frame overlay
-	 *
-	 * Legacy alias: `iluFallback` (treated as prerendered ON when truthy).
+	 * @deprecated Ignored. Headline ILUs are always prerendered fullscreen
+	 * alpha clips when `iluFile` is present; the HTML headline path is retired.
 	 */
 	iluPrerendered?: boolean | string
-	/** @deprecated Use `iluPrerendered` — kept for older rundown payloads. */
+	/** @deprecated Ignored legacy alias kept for older rundown payloads. */
 	iluFallback?: boolean | string
 	url?: string
 	pieceName?: string
