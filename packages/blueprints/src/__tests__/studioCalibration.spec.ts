@@ -599,13 +599,13 @@ describe('countup show clock', () => {
 		const firstTakeReportedAt = 1_700_000_000_000
 		const reportedCurrentStart = firstTakeReportedAt + 99700
 		const plannedCurrentStart = reportedCurrentStart - 100
-		const now = reportedCurrentStart + 350
+		const now = reportedCurrentStart + 250
 		const { state } = makePersistentState({ countupStartedAt: firstTakeReportedAt })
 
 		// Hard-cut reveal: the wrongly predicted 100 s milestone has already fired
-		// at 200 ms, so the exact 400 ms position must not replace it and replay the tick.
+		// at 300 ms, so the exact 400 ms position must not replace it and replay the tick.
 		const hardCutPiece = createCountupRevealPiece(mockSegmentContext(), config, 'part-db-1')
-		const predictedPiece = retimeCountupRevealPieceForShowClock(hardCutPiece, config, 99800)
+		const predictedPiece = retimeCountupRevealPieceForShowClock(hardCutPiece, config, 99700)
 		const instance = {
 			...makeRevealInstance(),
 			piece: { ...predictedPiece, _id: 'countup-piece' },
@@ -641,7 +641,7 @@ describe('countup show clock', () => {
 
 		expect(updates).toHaveLength(1)
 		expect(updates[0].id).toBe('countup-piece-instance')
-		expect(keyframeStarts(updates[0].piece.content)).toEqual([0, 200, 100400, 200400])
+		expect(keyframeStarts(updates[0].piece.content)).toEqual([0, 300, 100400, 200400])
 		const templateObject = updates[0].piece.content?.timelineObjects?.find(
 			(obj) => obj.layer === CasparCGLayers.CasparCGGraphicsLogo
 		)
