@@ -13,14 +13,14 @@ import { usesVmixProgram } from './visionMixer.js'
  * logo layer. Not in baseline: CG ADD starts hidden on the first DoubleBox Take
  * ({@link createCountupRevealPiece}) so headlines / L3D-mod never show it; a CG
  * UPDATE reveals it from the right when the wipe ends, together with the first
- * L3D-tema. Further UPDATEs carry exact `seconds` values at the elapsed-time
- * milestones below, each with a counting tick on the audio-bed layers.
+ * L3D-tema. Further UPDATEs carry exact `seconds` values at the milestones
+ * below, each with a counting tick on the dedicated tick layers.
  */
 export const PGM_COUNTUP_TEMPLATE = 'gfx/logo-counter'
 /** Compatibility export for older imports; this is now a template path, not a media file. */
 export const PGM_COUNTUP_FILE = PGM_COUNTUP_TEMPLATE
 
-/** Reveal moments, measured from the first DoubleBox air cut. */
+/** Milestone moments — offsets from the reveal (wipe end on wiped Takes, Take on hard cuts). */
 export const COUNTUP_MILESTONE_SECONDS = [100, 200, 300] as const
 /** The template counts up for this long after each milestone UPDATE. */
 export const COUNTUP_COUNTER_WINDOW_SECONDS = 5
@@ -29,7 +29,7 @@ export const COUNTUP_COUNTER_WINDOW_SECONDS = 5
 export const COUNTUP_TICKS_FILE = 'assets/countup_ticks'
 /** Package Manager path must include the real `.wav` (extensionless assets/* default to `.mov`). */
 const COUNTUP_TICKS_PACKAGE_FILE = 'assets/countup_ticks.wav'
-/** How long each milestone's tick file occupies the audio-bed layers. */
+/** How long each milestone's tick file occupies the dedicated tick layers. */
 export const COUNTUP_TICK_DURATION_MS = 6000
 
 /**
