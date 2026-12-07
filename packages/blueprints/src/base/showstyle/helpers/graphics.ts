@@ -293,7 +293,11 @@ function getTemplateAttributes(
  * Závěr / odporúčanie uses `ilu-zaver` on LED + Full-look CAM (not DoubleBox).
  */
 function hasHeadlineIluFile(object: GraphicObjectBase): boolean {
-	return normalizeGraphicClipName(object.clipName) === 'gfx/headline' && !!object.attributes.iluFile
+	return (
+		normalizeGraphicClipName(object.clipName) === 'gfx/headline' &&
+		typeof object.attributes.iluFile === 'string' &&
+		object.attributes.iluFile.trim().length > 0
+	)
 }
 
 /** True when any object is a headline ILU clip (for per-Take SFX, etc.). */

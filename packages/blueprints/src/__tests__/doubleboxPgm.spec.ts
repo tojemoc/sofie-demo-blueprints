@@ -672,6 +672,49 @@ describe('DoubleBox PGM ILU above CAM', () => {
 		expect(dbLoop, 'mixed-case doublebox-ilu must still include db_loop').toBeDefined()
 	})
 
+	it('coerces generic mixed-case gfx/headline on a DoubleBox part to doublebox-ilu', () => {
+		const ingest = smokeExportToIngestSegment(exportData, 'seg-tema-1')
+		const part = ingest.parts.find((p) => p.externalId === 'part-tema-1-1-ilu-fico-tarabu')
+		expect(part).toBeDefined()
+		if (!part) return
+
+		const payload = part.payload as {
+			type: string
+			pieces: Array<{
+				id: string
+				objectType: string
+				clipName?: string
+				attributes: Record<string, unknown>
+			}>
+		}
+		payload.type = 'doublebox'
+		payload.pieces = payload.pieces.map((piece) =>
+			piece.objectType === 'doublebox-ilu'
+				? {
+						...piece,
+						objectType: 'graphic',
+						attributes: {
+							...piece.attributes,
+							template: 'GFX/HEADLINE',
+							iluPrerendered: true,
+							bypass: true,
+						},
+					}
+				: piece
+		)
+
+		const segment = convertIngestData(mockIngestContext, ingest)
+		const dbPart = segment.parts.find((p) => p.payload.externalId === 'part-tema-1-1-ilu-fico-tarabu')
+		const iluObj = dbPart?.objects.find(
+			(obj) => obj.objectType === ObjectType.Graphic && typeof obj.attributes.iluFile === 'string'
+		)
+
+		const attributes = iluObj?.attributes as { iluPrerendered?: unknown; bypass?: unknown } | undefined
+		expect(iluObj?.clipName).toBe('gfx/doublebox-ilu')
+		expect(attributes?.iluPrerendered).toBeUndefined()
+		expect(attributes?.bypass).toBeUndefined()
+	})
+
 	it('coerces stale headline+bypass ILU on a DoubleBox part to doublebox-ilu window FILL', () => {
 		const ingest = smokeExportToIngestSegment(exportData, 'seg-tema-1')
 		const part = ingest.parts.find((p) => p.externalId === 'part-tema-1-1-ilu-fico-tarabu')

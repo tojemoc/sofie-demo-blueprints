@@ -187,20 +187,6 @@ export function normalizeEditorIngestPart(
 			}
 		} else if (isRundownEditorGraphicPieceType(piece.objectType)) {
 			let graphicPieceType = piece.objectType.trim().toLowerCase()
-			const partRawType = String(partPayload.type || partName || '')
-			// Stale závěr/avízo pieces often remain `headline` + bypass after smoke migrated
-			// to `doublebox-ilu`. On a DoubleBox part, coerce so ILU gets PGM window FILL
-			// instead of fullscreen prerendered bypass.
-			if (
-				graphicPieceType === 'headline' &&
-				/doublebox|double-box/i.test(partRawType) &&
-				typeof piece.attributes.iluFile === 'string' &&
-				piece.attributes.iluFile.trim()
-			) {
-				graphicPieceType = 'doublebox-ilu'
-				delete piece.attributes.iluPrerendered
-				delete piece.attributes.bypass
-			}
 			// Opening/intro presenter L3D must be `l3d-mod`.
 			// Retired guest/topic `l3d-predstavovak` → `l3d-syn` (RE no longer ships it).
 			if (graphicPieceType === 'l3d-predstavovak') {
@@ -219,6 +205,22 @@ export function normalizeEditorIngestPart(
 			if (typeof iluFile === 'string' && iluFile.trim()) {
 				piece.attributes.iluFile = getDemoClipPath(undefined, iluFile)
 			}
+		}
+
+		// Stale závěr/avízo pieces can arrive either as RE `headline` pieces or as
+		// already-generic `gfx/headline` graphics. On a DoubleBox part, coerce both
+		// forms so ILU gets PGM window FILL instead of the retired fullscreen path.
+		if (
+			(piece.objectType as ObjectType) === ObjectType.Graphic &&
+			/doublebox|double-box/i.test(String(partPayload.type || partName || '')) &&
+			typeof piece.clipName === 'string' &&
+			piece.clipName.trim().toLowerCase() === 'gfx/headline' &&
+			typeof piece.attributes.iluFile === 'string' &&
+			piece.attributes.iluFile.trim()
+		) {
+			piece.clipName = 'gfx/doublebox-ilu'
+			delete piece.attributes.iluPrerendered
+			delete piece.attributes.bypass
 		}
 	})
 }

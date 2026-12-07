@@ -234,6 +234,27 @@ describe('gfx/headline ILU expectedPackages', () => {
 		).toBe(true)
 	})
 
+	it('rejects whitespace-only iluFile values', () => {
+		const result = parseGraphicsFromObjects(
+			hybridCasparConfig,
+			[
+				{
+					id: 'headline-whitespace-ilu',
+					objectType: ObjectType.Graphic,
+					clipName: 'gfx/headline',
+					objectTime: 0,
+					duration: 5000,
+					isAdlib: false,
+					attributes: { iluFile: '   ' },
+				},
+			],
+			context
+		)
+
+		expect(result.pieces[0]?.content.timelineObjects).toEqual([])
+		expect(result.pieces[0]?.expectedPackages).toBeUndefined()
+	})
+
 	it('does not emit expectedPackages without iluFile', () => {
 		const result = parseGraphicsFromObjects(
 			hybridCasparConfig,
