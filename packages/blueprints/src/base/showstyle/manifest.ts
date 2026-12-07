@@ -188,20 +188,22 @@ export const baseManifest: Omit<ShowStyleBlueprintManifest<ShowStyleConfig>, 'bl
 		const nextPartInstance = await context.getPartInstance('next')
 		const countupStartedAt = playoutState.getKey('countupStartedAt')
 		const reportedCurrentStart = currentPartInstance?.timings?.reportedStartedPlayback
+		const plannedCurrentStart = currentPartInstance?.timings?.plannedStartedPlayback ?? reportedCurrentStart
 		if (
 			currentPartInstance &&
 			!currentPartInstance.rehearsal &&
 			typeof countupStartedAt === 'number' &&
 			typeof reportedCurrentStart === 'number' &&
+			typeof plannedCurrentStart === 'number' &&
 			playoutState.getKey('countupExactCorrectedPartInstanceId') !== currentPartInstance._id
 		) {
 			const corrected = await retimeCountupRevealPieces(
 				context,
 				config,
-				Math.max(0, reportedCurrentStart - countupStartedAt),
+				Math.max(0, plannedCurrentStart - countupStartedAt),
 				'current',
 				{
-					preserveScheduledThroughMs: Math.max(0, context.getCurrentTime() - reportedCurrentStart),
+					preserveScheduledThroughMs: Math.max(0, context.getCurrentTime() - plannedCurrentStart),
 					changeDeadbandMs: COUNTUP_TIMING_CORRECTION_DEADBAND_MS,
 				}
 			)
