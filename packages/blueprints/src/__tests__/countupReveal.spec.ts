@@ -10,12 +10,14 @@ import {
 	delayCountupRevealToWipeEnd,
 	getCountupRevealClaimForGeneration,
 	resetCountupRevealGenerationForTests,
+	retimeCountupRevealPieceForShowClock,
 } from '../base/showstyle/helpers/countupReveal.js'
 import { getHeadlineSfxVolume } from '../base/showstyle/helpers/headlineSfx.js'
 import { createLookSlotSequence } from '../base/showstyle/helpers/pgmLook.js'
 import { generateCameraPart, partUsesDoubleBoxCamera } from '../base/showstyle/part-adapters/camera.js'
 import { generateParts } from '../base/showstyle/part-adapters/index.js'
 import { SourceType, VisionMixerDevice } from '../base/studio/helpers/config.js'
+import { CasparCGLayers } from '../base/studio/layers.js'
 import { PartContext } from '../common/context.js'
 import { ObjectType } from '../common/definitions/objects.js'
 import { hybridCasparConfig, mockSegmentContext } from './helpers/smokeRundownIngest.js'
@@ -261,6 +263,120 @@ describe('countupReveal claim', () => {
 		)
 		expect(revealPieces(noExternalIdFirst.parts[0].pieces)).toHaveLength(1)
 		expect(revealPieces(noExternalIdRegenerated.parts[0].pieces)).toHaveLength(1)
+	})
+
+	it('retimes milestone keyframes and counting ticks around the first-Take show clock', () => {
+		const ctx = new PartContext(mockSegmentContext(), 'part-db-1')
+		const reveal = createCountupRevealPiece(ctx, hybridCasparConfig, 'part-db-1')
+		delayCountupRevealToWipeEnd([reveal], 2500, hybridCasparConfig)
+
+		const retimed = retimeCountupRevealPieceForShowClock(reveal, hybridCasparConfig, 38770)
+		const tl = retimed.content.timelineObjects?.find((obj) => obj.layer === CasparCGLayers.CasparCGGraphicsLogo)
+		const starts = (tl?.keyframes ?? []).map((keyframe) => (keyframe.enable as { start: number }).start)
+		expect(starts).toEqual([2500, 61230, 161230, 261230])
+		expect(tl?.keyframes?.[1]?.content).toMatchObject({ data: { seconds: 100, showCounter: true } })
+
+		const tickStarts = (retimed.content.timelineObjects ?? [])
+			.filter((obj) => obj.layer === CasparCGLayers.CasparCGAudioTickPgm)
+			.map((obj) => (obj.enable as { start: number }).start)
+		expect(tickStarts).toEqual([61230, 161230, 261230])
+		expect(
+			(reveal.content.timelineObjects?.[0]?.keyframes ?? []).map((kf) => (kf.enable as { start: number }).start)
+		).toEqual([2500, 102500, 202500, 302500])
+	})
+
+	it('omits milestones already missed before the logo reveal instead of showing them late', () => {
+		const ctx = new PartContext(mockSegmentContext(), 'part-db-1')
+		const reveal = createCountupRevealPiece(ctx, hybridCasparConfig, 'part-db-1')
+		delayCountupRevealToWipeEnd([reveal], 2500, hybridCasparConfig)
+
+		const retimed = retimeCountupRevealPieceForShowClock(reveal, hybridCasparConfig, 99000)
+		const tl = retimed.content.timelineObjects?.find((obj) => obj.layer === CasparCGLayers.CasparCGGraphicsLogo)
+		const milestoneKeyframes = (tl?.keyframes ?? []).filter((keyframe) =>
+			Number.isFinite((keyframe.content as TSR.TimelineContentCCGTemplate).data?.seconds)
+		)
+		expect(milestoneKeyframes.map((keyframe) => (keyframe.enable as { start: number }).start)).toEqual([
+			101000, 201000,
+		])
+		expect(
+			milestoneKeyframes.map((keyframe) => (keyframe.content as TSR.TimelineContentCCGTemplate).data?.seconds)
+		).toEqual([200, 300])
+		const tickCount = (retimed.content.timelineObjects ?? []).filter(
+			(obj) => obj.layer === CasparCGLayers.CasparCGAudioTickPgm
+		).length
+		expect(tickCount).toBe(2)
+	})
+
+	it('keeps the counter hidden at a 150 s reveal until the first future milestone', () => {
+		const ctx = new PartContext(mockSegmentContext(), 'part-db-1')
+		const reveal = createCountupRevealPiece(ctx, hybridCasparConfig, 'part-db-1')
+		delayCountupRevealToWipeEnd([reveal], 2500, hybridCasparConfig)
+
+		const retimed = retimeCountupRevealPieceForShowClock(reveal, hybridCasparConfig, 150000)
+		const tl = retimed.content.timelineObjects?.find((obj) => obj.layer === CasparCGLayers.CasparCGGraphicsLogo)
+		const keyframes = tl?.keyframes ?? []
+		const revealData = keyframes[0]?.content as TSR.TimelineContentCCGTemplate
+		expect(revealData.data).toMatchObject({ hidden: false, showCounter: false })
+		expect(revealData.data?.seconds).toBeUndefined()
+		expect(keyframes.map((keyframe) => (keyframe.enable as { start: number }).start)).toEqual([2500, 50000, 150000])
+		expect(
+			keyframes.slice(1).map((keyframe) => (keyframe.content as TSR.TimelineContentCCGTemplate).data?.seconds)
+		).toEqual([200, 300])
+		const tickStarts = (retimed.content.timelineObjects ?? [])
+			.filter((obj) => obj.layer === CasparCGLayers.CasparCGAudioTickPgm)
+			.map((obj) => (obj.enable as { start: number }).start)
+		expect(tickStarts).toEqual([50000, 150000])
+	})
+
+	it('preserves an already-fired milestone while correcting future milestones on air', () => {
+		const ctx = new PartContext(mockSegmentContext(), 'part-db-1')
+		const reveal = createCountupRevealPiece(ctx, hybridCasparConfig, 'part-db-1')
+		const predicted = retimeCountupRevealPieceForShowClock(reveal, hybridCasparConfig, 99800)
+		const corrected = retimeCountupRevealPieceForShowClock(predicted, hybridCasparConfig, 99700, {
+			preserveScheduledThroughMs: 350,
+			changeDeadbandMs: 40,
+		})
+
+		const tl = corrected.content.timelineObjects?.find((obj) => obj.layer === CasparCGLayers.CasparCGGraphicsLogo)
+		const milestones = (tl?.keyframes ?? [])
+			.map((keyframe) => ({
+				start: (keyframe.enable as { start: number }).start,
+				seconds: (keyframe.content as TSR.TimelineContentCCGTemplate).data?.seconds,
+			}))
+			.filter((keyframe) => keyframe.seconds !== undefined)
+		expect(milestones).toEqual([
+			{ seconds: 100, start: 200 },
+			{ seconds: 200, start: 100300 },
+			{ seconds: 300, start: 200300 },
+		])
+
+		const tickStarts = (corrected.content.timelineObjects ?? [])
+			.filter((obj) => obj.layer === CasparCGLayers.CasparCGAudioTickPgm)
+			.map((obj) => (obj.enable as { start: number }).start)
+		expect(tickStarts).toEqual([200, 100300, 200300])
+	})
+
+	it('is idempotent and skips corrections inside the one-frame deadband', () => {
+		const ctx = new PartContext(mockSegmentContext(), 'part-db-1')
+		const reveal = createCountupRevealPiece(ctx, hybridCasparConfig, 'part-db-1')
+		const predicted = retimeCountupRevealPieceForShowClock(reveal, hybridCasparConfig, 38770)
+
+		const withinDeadband = retimeCountupRevealPieceForShowClock(predicted, hybridCasparConfig, 38740, {
+			preserveScheduledThroughMs: 100,
+			changeDeadbandMs: 40,
+		})
+		expect(withinDeadband).toBe(predicted)
+
+		const exact = retimeCountupRevealPieceForShowClock(predicted, hybridCasparConfig, 38670, {
+			preserveScheduledThroughMs: 100,
+			changeDeadbandMs: 40,
+		})
+		expect(exact).not.toBe(predicted)
+		const exactAgain = retimeCountupRevealPieceForShowClock(exact, hybridCasparConfig, 38670, {
+			preserveScheduledThroughMs: 100,
+			changeDeadbandMs: 40,
+		})
+		expect(exactAgain).toBe(exact)
 	})
 
 	it('keeps headline SFX volume defaults independent of the visual-only countup', () => {

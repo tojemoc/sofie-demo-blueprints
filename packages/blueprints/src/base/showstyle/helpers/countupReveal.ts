@@ -20,8 +20,9 @@ export const PGM_COUNTUP_TEMPLATE = 'gfx/logo-counter'
 /** Compatibility export for older imports; this is now a template path, not a media file. */
 export const PGM_COUNTUP_FILE = PGM_COUNTUP_TEMPLATE
 
-/** Milestone moments — offsets from the reveal (wipe end on wiped Takes, Take on hard cuts). */
+/** Milestone moments — elapsed seconds from the first on-air Take (the recording start). */
 export const COUNTUP_MILESTONE_SECONDS = [100, 200, 300] as const
+export const COUNTUP_REVEAL_EXTERNAL_ID_SUFFIX = '_countup_reveal'
 /** The template counts up for this long after each milestone UPDATE. */
 export const COUNTUP_COUNTER_WINDOW_SECONDS = 5
 
@@ -148,13 +149,31 @@ function countupKeyframe(startMs: number, data: Record<string, unknown>): Countu
 	}
 }
 
+interface CountupMilestoneStart {
+	seconds: number
+	startMs: number
+}
+
+function countupMilestoneStarts(revealOffsetMs: number, showElapsedAtPartStartMs?: number): CountupMilestoneStart[] {
+	return COUNTUP_MILESTONE_SECONDS.flatMap((seconds) => {
+		const startMs =
+			showElapsedAtPartStartMs === undefined
+				? revealOffsetMs + seconds * 1000
+				: seconds * 1000 - showElapsedAtPartStartMs
+		if (showElapsedAtPartStartMs !== undefined && startMs < revealOffsetMs) return []
+		return [{ seconds, startMs }]
+	})
+}
+
 /** Reveal at `revealOffsetMs`, then send exact elapsed seconds at 100/200/300. */
-function countupRevealKeyframes(revealOffsetMs = 0): CountupTemplateKeyframes {
+function countupRevealKeyframes(
+	revealOffsetMs = 0,
+	showElapsedAtPartStartMs?: number,
+	milestoneStarts = countupMilestoneStarts(revealOffsetMs, showElapsedAtPartStartMs)
+): CountupTemplateKeyframes {
 	return [
 		countupKeyframe(revealOffsetMs, { hidden: false, showCounter: false }),
-		...COUNTUP_MILESTONE_SECONDS.map((seconds) =>
-			countupKeyframe(revealOffsetMs + seconds * 1000, { seconds, showCounter: true })
-		),
+		...milestoneStarts.map(({ seconds, startMs }) => countupKeyframe(startMs, { seconds, showCounter: true })),
 	]
 }
 
@@ -175,16 +194,18 @@ function isCountupTickObject(obj: TimelineBlueprintExt): boolean {
  */
 function countupTickTimelineObjects(
 	config: StudioConfig,
-	revealOffsetMs: number
+	revealOffsetMs: number,
+	showElapsedAtPartStartMs?: number,
+	milestoneStarts = countupMilestoneStarts(revealOffsetMs, showElapsedAtPartStartMs)
 ): TimelineBlueprintExt<TSR.TimelineContentCCGMedia>[] {
 	const file = toCasparPlayPath(COUNTUP_TICKS_FILE)
 	const volume = getCountupVolume(config)
 	return [CasparCGLayers.CasparCGAudioTickPgm, CasparCGLayers.CasparCGAudioTick].flatMap((layer) =>
-		COUNTUP_MILESTONE_SECONDS.map((seconds) =>
+		milestoneStarts.map(({ startMs }) =>
 			literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
 				id: '',
 				enable: {
-					start: Math.max(0, Math.floor(revealOffsetMs + seconds * 1000)),
+					start: Math.max(0, Math.floor(startMs)),
 					duration: COUNTUP_TICK_DURATION_MS,
 				},
 				layer,
@@ -234,7 +255,7 @@ function createCountupPiece(
 		enable: {
 			start: startMs,
 		},
-		externalId: `${partExternalId}_countup_${mode}`,
+		externalId: `${partExternalId}${COUNTUP_REVEAL_EXTERNAL_ID_SUFFIX}`,
 		name,
 		lifespan: PieceLifespan.OutOnRundownEnd,
 		sourceLayerId: SourceLayer.Logo,
@@ -266,6 +287,139 @@ export function createCountupRevealPiece(
 	return createCountupPiece(context, config, partExternalId, 'reveal', options)
 }
 
+function countupRevealOffsetMs(obj: CountupTemplateTimelineObject): number {
+	const revealKeyframe = obj.keyframes?.find((keyframe) => {
+		const data = (keyframe.content as TSR.TimelineContentCCGTemplate).data as Record<string, unknown> | undefined
+		return data?.hidden === false && data.seconds === undefined
+	})
+	const enable = revealKeyframe?.enable
+	return !Array.isArray(enable) && typeof enable?.start === 'number' ? enable.start : 0
+}
+
+export interface CountupRevealRetimeOptions {
+	/** Existing milestone keyframes at or before this part-relative time have already fired; keep their timing. */
+	preserveScheduledThroughMs?: number
+	/** Return the original piece when no milestone/tick timing changes by more than this many milliseconds. */
+	changeDeadbandMs?: number
+}
+
+function numericEnableStart(enable: unknown): number | undefined {
+	if (Array.isArray(enable) || typeof enable !== 'object' || enable === null) return undefined
+	const start = (enable as { start?: unknown }).start
+	return typeof start === 'number' ? start : undefined
+}
+
+function countupTemplateMilestoneStarts(obj: CountupTemplateTimelineObject): CountupMilestoneStart[] {
+	return (obj.keyframes ?? []).flatMap((keyframe) => {
+		const data = (keyframe.content as TSR.TimelineContentCCGTemplate).data as Record<string, unknown> | undefined
+		const startMs = numericEnableStart(keyframe.enable)
+		return typeof data?.seconds === 'number' && startMs !== undefined ? [{ seconds: data.seconds, startMs }] : []
+	})
+}
+
+function correctedCountupMilestoneStarts(
+	revealOffsetMs: number,
+	showElapsedAtPartStartMs: number,
+	existingStarts: CountupMilestoneStart[],
+	preserveScheduledThroughMs?: number
+): CountupMilestoneStart[] {
+	const exactStarts = countupMilestoneStarts(revealOffsetMs, showElapsedAtPartStartMs)
+	return COUNTUP_MILESTONE_SECONDS.flatMap((seconds) => {
+		const existingStart = existingStarts.find((milestone) => milestone.seconds === seconds)?.startMs
+		if (
+			preserveScheduledThroughMs !== undefined &&
+			existingStart !== undefined &&
+			existingStart <= preserveScheduledThroughMs
+		) {
+			return [{ seconds, startMs: existingStart }]
+		}
+		const exactStart = exactStarts.find((milestone) => milestone.seconds === seconds)
+		return exactStart ? [exactStart] : []
+	})
+}
+
+function countupTimingSignature(piece: IBlueprintPiece): {
+	milestones: CountupMilestoneStart[]
+	tickStarts: number[]
+} {
+	const timelineObjects = piece.content.timelineObjects ?? []
+	const templateObject = timelineObjects.find(
+		(obj) => String(obj.layer) === (CasparCGLayers.CasparCGGraphicsLogo as string)
+	) as CountupTemplateTimelineObject | undefined
+	return {
+		milestones: (templateObject ? countupTemplateMilestoneStarts(templateObject) : []).sort(
+			(a, b) => a.seconds - b.seconds
+		),
+		tickStarts: timelineObjects
+			.filter((obj) => isCountupTickObject(obj as TimelineBlueprintExt))
+			.map((obj) => numericEnableStart(obj.enable))
+			.filter((start): start is number => start !== undefined)
+			.sort((a, b) => a - b),
+	}
+}
+
+function countupTimingChangeExceedsDeadband(
+	before: IBlueprintPiece,
+	after: IBlueprintPiece,
+	deadbandMs: number
+): boolean {
+	const beforeSignature = countupTimingSignature(before)
+	const afterSignature = countupTimingSignature(after)
+	if (beforeSignature.milestones.length !== afterSignature.milestones.length) return true
+	if (beforeSignature.tickStarts.length !== afterSignature.tickStarts.length) return true
+	for (let i = 0; i < beforeSignature.milestones.length; i++) {
+		const beforeMilestone = beforeSignature.milestones[i]
+		const afterMilestone = afterSignature.milestones[i]
+		if (beforeMilestone.seconds !== afterMilestone.seconds) return true
+		if (Math.abs(beforeMilestone.startMs - afterMilestone.startMs) > deadbandMs) return true
+	}
+	for (let i = 0; i < beforeSignature.tickStarts.length; i++) {
+		if (Math.abs(beforeSignature.tickStarts[i] - afterSignature.tickStarts[i]) > deadbandMs) return true
+	}
+	return false
+}
+
+export function retimeCountupRevealPieceForShowClock(
+	piece: IBlueprintPiece,
+	config: StudioConfig,
+	showElapsedAtPartStartMs: number,
+	options: CountupRevealRetimeOptions = {}
+): IBlueprintPiece {
+	const retimed = structuredClone(piece)
+	const timelineObjects = retimed.content.timelineObjects ?? []
+	let revealOffsetMs: number | undefined
+	let milestoneStarts: CountupMilestoneStart[] = []
+	for (const obj of timelineObjects) {
+		if (String(obj.layer) !== (CasparCGLayers.CasparCGGraphicsLogo as string)) continue
+		const content = obj.content as TSR.TimelineContentCCGTemplate
+		if (content.type !== TSR.TimelineContentTypeCasparCg.TEMPLATE) continue
+		revealOffsetMs = countupRevealOffsetMs(obj as CountupTemplateTimelineObject)
+		milestoneStarts = correctedCountupMilestoneStarts(
+			revealOffsetMs,
+			Math.max(0, showElapsedAtPartStartMs),
+			countupTemplateMilestoneStarts(obj as CountupTemplateTimelineObject),
+			options.preserveScheduledThroughMs
+		)
+		;(obj as CountupTemplateTimelineObject).keyframes = countupRevealKeyframes(
+			revealOffsetMs,
+			undefined,
+			milestoneStarts
+		)
+	}
+	if (revealOffsetMs === undefined) return retimed
+	retimed.content.timelineObjects = [
+		...timelineObjects.filter((obj) => !isCountupTickObject(obj as TimelineBlueprintExt)),
+		...countupTickTimelineObjects(config, revealOffsetMs, undefined, milestoneStarts),
+	]
+	if (
+		options.changeDeadbandMs !== undefined &&
+		!countupTimingChangeExceedsDeadband(piece, retimed, options.changeDeadbandMs)
+	) {
+		return piece
+	}
+	return retimed
+}
+
 /**
  * Wiped first-DoubleBox: ADD the template from Take (piece stays at 0), but send
  * the reveal UPDATE, milestone schedule and counting ticks from the end of the
@@ -276,7 +430,7 @@ export function createCountupRevealPiece(
 export function delayCountupRevealToWipeEnd(pieces: IBlueprintPiece[], wipeEndMs: number, config: StudioConfig): void {
 	const revealAtMs = Math.max(0, Math.floor(wipeEndMs))
 	for (const piece of pieces) {
-		if (!piece.externalId?.endsWith('_countup_reveal')) continue
+		if (!piece.externalId?.endsWith(COUNTUP_REVEAL_EXTERNAL_ID_SUFFIX)) continue
 		piece.enable = { start: 0 }
 		const timelineObjects = piece.content.timelineObjects ?? []
 		for (const obj of timelineObjects) {
