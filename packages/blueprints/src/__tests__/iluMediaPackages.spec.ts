@@ -212,6 +212,49 @@ describe('gfx/headline ILU expectedPackages', () => {
 		expect(expectedPackage?.sideEffect).toEqual({})
 	})
 
+	it('recognizes non-canonical headline clip names as ILU media', () => {
+		const result = parseGraphicsFromObjects(
+			hybridCasparConfig,
+			[
+				{
+					id: 'headline-normalized',
+					objectType: ObjectType.Graphic,
+					clipName: ' GFX/HEADLINE ',
+					objectTime: 0,
+					duration: 5000,
+					isAdlib: false,
+					attributes: { iluFile: 'clips/foo.mp4' },
+				},
+			],
+			context
+		)
+
+		expect(
+			result.pieces[0]?.content.timelineObjects?.some((obj) => obj.layer === CasparCGLayers.CasparCGIluPlayer)
+		).toBe(true)
+	})
+
+	it('rejects whitespace-only iluFile values', () => {
+		const result = parseGraphicsFromObjects(
+			hybridCasparConfig,
+			[
+				{
+					id: 'headline-whitespace-ilu',
+					objectType: ObjectType.Graphic,
+					clipName: 'gfx/headline',
+					objectTime: 0,
+					duration: 5000,
+					isAdlib: false,
+					attributes: { iluFile: '   ' },
+				},
+			],
+			context
+		)
+
+		expect(result.pieces[0]?.content.timelineObjects).toEqual([])
+		expect(result.pieces[0]?.expectedPackages).toBeUndefined()
+	})
+
 	it('does not emit expectedPackages without iluFile', () => {
 		const result = parseGraphicsFromObjects(
 			hybridCasparConfig,
@@ -317,7 +360,7 @@ describe('gfx/headline ILU expectedPackages', () => {
 		expect(media?.content).not.toHaveProperty('length')
 	})
 
-	it('honours iluPrerendered/bypass false as cropped headline ILU slot (not fullscreen)', () => {
+	it('ignores stale iluPrerendered/bypass false and plays fullscreen', () => {
 		const iluFile = 'clips/foo.mp4'
 
 		const result = parseGraphicsFromObjects(
@@ -343,11 +386,11 @@ describe('gfx/headline ILU expectedPackages', () => {
 			(obj) => obj.layer === CasparCGLayers.CasparCGIluPlayer
 		)
 		const mixer = (media?.content as TSR.TimelineContentCCGMedia).mixer
-		expect(mixer?.fill).not.toEqual({ x: 0, y: 0, xScale: 1, yScale: 1 })
-		expect(mixer?.crop).toBeDefined()
+		expect(mixer?.fill).toEqual({ x: 0, y: 0, xScale: 1, yScale: 1 })
+		expect(mixer?.crop).toBeUndefined()
 	})
 
-	it('treats legacy iluFallback as prerendered/bypass ON', () => {
+	it('ignores legacy iluFallback and still plays fullscreen', () => {
 		const iluFile = 'clips/foo.mov'
 
 		const result = parseGraphicsFromObjects(
@@ -379,31 +422,10 @@ describe('gfx/headline ILU expectedPackages', () => {
 		})
 	})
 
-	it('omits source from template data when sourceEnabled is false or source is empty', () => {
-		const resultDisabled = parseGraphicsFromObjects(hybridCasparConfig, [
+	it('does not emit the retired Caspar HTML headline template without iluFile', () => {
+		const result = parseGraphicsFromObjects(hybridCasparConfig, [
 			{
-				id: 'headline1',
-				objectType: ObjectType.Graphic,
-				clipName: 'gfx/headline',
-				objectTime: 0,
-				duration: 5000,
-				isAdlib: false,
-				attributes: {
-					text: 'Hello',
-					sourceEnabled: false,
-					source: 'Reuters',
-				},
-			},
-		])
-
-		const templateDisabled = resultDisabled.pieces[0]?.content.timelineObjects?.find(
-			(obj) => obj.layer === CasparCGLayers.CasparCGGraphicsLowerThird
-		)
-		expect((templateDisabled?.content as TSR.TimelineContentCCGTemplate).data).toEqual({})
-
-		const resultEmpty = parseGraphicsFromObjects(hybridCasparConfig, [
-			{
-				id: 'headline2',
+				id: 'headline-no-clip',
 				objectType: ObjectType.Graphic,
 				clipName: 'gfx/headline',
 				objectTime: 0,
@@ -412,15 +434,12 @@ describe('gfx/headline ILU expectedPackages', () => {
 				attributes: {
 					text: 'Hello',
 					sourceEnabled: true,
-					source: '   ',
+					source: 'Reuters',
 				},
 			},
 		])
 
-		const templateEmpty = resultEmpty.pieces[0]?.content.timelineObjects?.find(
-			(obj) => obj.layer === CasparCGLayers.CasparCGGraphicsLowerThird
-		)
-		expect((templateEmpty?.content as TSR.TimelineContentCCGTemplate).data).toEqual({})
+		expect(result.pieces[0]?.content.timelineObjects).toEqual([])
 	})
 })
 

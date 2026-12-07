@@ -15,11 +15,7 @@ import {
 	SteppedGraphicObject,
 } from '../../../common/definitions/objects.js'
 import { literal } from '../../../common/util.js'
-import {
-	coverCropForFill,
-	PGM_DOUBLEBOX_ILU_CROP,
-	PGM_DOUBLEBOX_ILU_FILL,
-} from '../../studio/applyConfig/mappings/casparcgLayers.js'
+import { PGM_DOUBLEBOX_ILU_CROP, PGM_DOUBLEBOX_ILU_FILL } from '../../studio/applyConfig/mappings/casparcgLayers.js'
 import { TimelineBlueprintExt } from '../../studio/customTypes.js'
 import { StudioConfig } from '../../studio/helpers/config.js'
 import { CasparCGLayers } from '../../studio/layers.js'
@@ -289,25 +285,19 @@ function getTemplateAttributes(
 }
 
 /**
- * Headline ILU sizing:
- * - `iluPrerendered` / `bypass` explicit true → fullscreen alpha .mov over bg_loop
- * - explicit false → cropped slot FILL (HEADLINE_ILU_SLOT_*)
- * - flag absent + iluFile → fullscreen (legacy production headlines)
+ * Headline ILUs are always prerendered fullscreen alpha clips. Legacy
+ * `iluPrerendered` / `bypass` payload flags are ignored; the HTML headline
+ * chrome path is retired.
  *
- * Thematic DoubleBox avízo must use piece type `doublebox-ilu` (PGM window FILL),
- * not headline+bypass — bypass alone never yields the DoubleBox left window.
+ * Thematic DoubleBox avízo must use piece type `doublebox-ilu` (PGM window FILL).
  * Závěr / odporúčanie uses `ilu-zaver` on LED + Full-look CAM (not DoubleBox).
  */
-function useHeadlineIluPrerendered(object: GraphicObjectBase): boolean {
-	if (!hasHeadlineIluFile(object)) return false
-	const attrs = object.attributes
-	if (attrs.iluPrerendered !== undefined) return isTruthyAttribute(attrs.iluPrerendered)
-	if (attrs.bypass !== undefined) return isTruthyAttribute(attrs.bypass)
-	return true
-}
-
 function hasHeadlineIluFile(object: GraphicObjectBase): boolean {
-	return object.clipName === 'gfx/headline' && !!object.attributes.iluFile
+	return (
+		normalizeGraphicClipName(object.clipName) === 'gfx/headline' &&
+		typeof object.attributes.iluFile === 'string' &&
+		object.attributes.iluFile.trim().length > 0
+	)
 }
 
 /** True when any object is a headline ILU clip (for per-Take SFX, etc.). */
@@ -315,18 +305,7 @@ export function partHasHeadlineIlu(objects: SomeObject[]): boolean {
 	return objects.some((obj) => obj.objectType === ObjectType.Graphic && hasHeadlineIluFile(obj))
 }
 
-/** Crop a full-frame 16:9 clip into the HTML #ilu-slide window (cover, no squish). */
-const HEADLINE_ILU_SLOT_FILL = {
-	x: 0.08,
-	y: 0.15,
-	xScale: 0.62,
-	yScale: 0.73,
-}
-
-/** Cover-crop into the ILU slot — never stretch/squish 16:9 media. */
-const HEADLINE_ILU_SLOT_CROP = coverCropForFill(HEADLINE_ILU_SLOT_FILL, 'center')
-
-/** Full-screen FILL for prerendered alpha .mov bypass. */
+/** Full-screen FILL for prerendered alpha .mov headlines. */
 const HEADLINE_ILU_FULLSCREEN_FILL = {
 	x: 0,
 	y: 0,
@@ -385,12 +364,10 @@ export function resolveIluMediaLengthMs(object: GraphicObjectBase): number | und
 
 function createHeadlineIluMediaTimelineObject(
 	iluFile: string,
-	mode: 'slot' | 'fullscreen',
 	isAdlib?: boolean,
 	volume: number = DEFAULT_ILU_VOLUME,
 	lengthMs?: number
 ): TimelineBlueprintExt<TSR.TimelineContentCCGMedia> {
-	const fill = mode === 'fullscreen' ? HEADLINE_ILU_FULLSCREEN_FILL : HEADLINE_ILU_SLOT_FILL
 	return literal<TimelineBlueprintExt<TSR.TimelineContentCCGMedia>>({
 		id: '',
 		enable: {
@@ -416,12 +393,11 @@ function createHeadlineIluMediaTimelineObject(
 			loop: false,
 			...(lengthMs !== undefined ? { length: lengthMs } : {}),
 			mixer: {
-				fill,
+				fill: HEADLINE_ILU_FULLSCREEN_FILL,
 				volume,
 				// Explicit reveal: a stale MIXER OPACITY 0 on LED 115 (e.g. from a
 				// previous rundown) otherwise leaves the playing clip invisible.
 				opacity: 1,
-				...(mode === 'slot' ? { crop: HEADLINE_ILU_SLOT_CROP } : {}),
 			},
 		},
 	})
@@ -436,11 +412,9 @@ function getHeadlineIluMediaObject(
 		return []
 	}
 
-	const mode = useHeadlineIluPrerendered(object) ? 'fullscreen' : 'slot'
 	return [
 		createHeadlineIluMediaTimelineObject(
 			iluFile,
-			mode,
 			isAdlib,
 			resolveIluVolume(object),
 			resolveIluMediaLengthMs(object)
@@ -730,6 +704,12 @@ function getGraphicTlObject(
 		return headlineIluMediaObject
 	}
 
+	// Headline is media-only now: without a prerendered clip there is no
+	// Caspar HTML fallback to draw.
+	if (normalizeGraphicClipName(object.clipName) === 'gfx/headline') {
+		return []
+	}
+
 	const clipName = resolveCasparTemplateName(object.clipName)
 	const fullscreenAtemInput = getClipPlayerInput(config)
 	const isFullscreen = isFullscreenGraphic(clipName)
@@ -910,7 +890,7 @@ export function parseAdlibGraphic(
 ): IBlueprintAdLibPiece {
 	const sourceLayer = getGraphicSourceLayer(object)
 	const lifespan = getGraphicLifespan(sourceLayer, object)
-	const isFullscreen = isFullscreenGraphic(object.clipName) || useHeadlineIluPrerendered(object)
+	const isFullscreen = isFullscreenGraphic(object.clipName) || hasHeadlineIluFile(object)
 	const templateData = getGraphicTemplateData(object)
 	const iluFileName = getIluMediaFileName(object)
 	const ignoreIluMediaStatus = isHeadlineWithIlu(object) || isDoubleboxIlu(object) || isIluZaver(object)
