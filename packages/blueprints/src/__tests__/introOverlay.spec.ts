@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { PieceLifespan } from '@sofie-automation/blueprints-integration'
 
@@ -69,6 +69,33 @@ describe('intro overlay + bg-loop layered videos', () => {
 
 		// Countup stays off until first wipe→DoubleBox after MOD — Intro must not PLAY it.
 		expect(result.pieces.some((piece) => piece.externalId?.includes('_countup_'))).toBe(false)
+	})
+
+	it('accepts the outro overlay without a missing-intro warning', () => {
+		const ingest = smokeExportToIngestSegment(exportData, 'seg-outro')
+		const rawOutro = ingest.parts.find((part) => part.name === 'Outro')
+		expect(rawOutro).toBeDefined()
+		if (!rawOutro) return
+		const rawPayload = rawOutro.payload as { type: string }
+		rawPayload.type = 'Outro'
+
+		const segment = convertIngestData(mockIngestContext, ingest)
+		const outroPart = segment.parts.find((part) => part.payload.name === 'Outro')
+		expect(outroPart?.type).toBe(PartType.Intro)
+		if (!outroPart) return
+
+		const notifyUserError = vi.fn()
+		const baseContext = mockSegmentContext()
+		baseContext.notifyUserError = notifyUserError
+		const result = generateIntroPart(
+			new PartContext(baseContext, outroPart.payload.externalId),
+			outroPart as PartProps<IntroProps>
+		)
+
+		expect(result.pieces.some((piece) => piece.name.startsWith('Outro |'))).toBe(true)
+		expect(notifyUserError.mock.calls.map(([message]) => message)).not.toContain(
+			'Missing intro overlay video on timeline'
+		)
 	})
 
 	it('recovers GFX parts that only have a video as Intro overlay', () => {

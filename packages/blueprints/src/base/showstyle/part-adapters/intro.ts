@@ -1,6 +1,7 @@
 import { BlueprintResultPart } from '@sofie-automation/blueprints-integration'
 
 import { PartContext } from '../../../common/context.js'
+import { SourceLayer } from '../applyconfig/layers.js'
 import { IntroProps, PartProps } from '../definitions/index.js'
 import { autoNextForced, autoNextPublicData, FORCE_INTRO_AUTO_NEXT } from '../helpers/autoNext.js'
 import { createIntroBackgroundMusicMutePiece } from '../helpers/backgroundMusic.js'
@@ -28,7 +29,7 @@ export function generateIntroPart(
 	const config = parseConfig(context).studio
 
 	const layeredVideos = parseLayeredVideosFromObjects(context, config, part.objects)
-	const hasOverlay = layeredVideos.some((piece) => piece.name.startsWith('Intro |'))
+	const hasOverlay = layeredVideos.some((piece) => piece.sourceLayerId === (SourceLayer.PgmIntro as string))
 	if (!hasOverlay) {
 		context.notifyUserError('Missing intro overlay video on timeline')
 	}
